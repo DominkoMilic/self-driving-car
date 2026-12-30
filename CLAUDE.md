@@ -1,0 +1,38 @@
+# Self-driving mini RC car
+
+The full brief is `PLAN.md`. Read it before writing code. Its section 2 rules always apply.
+
+**Current milestone:** M0 done. M1 (track and physics) waits for the owner's go-ahead.
+
+## Commands
+
+```bash
+uv sync                  # install the locked environment
+uv run ruff check .      # lint
+uv run ruff format .     # format
+uv run pytest            # test
+```
+
+Run scripts as modules from the repository root, e.g. `uv run python -m tools.play`.
+
+## Working rules
+
+- One milestone at a time, in order. Stop at each **Owner check**.
+- Report only measured results. Never lower a target, change an evaluation seed or edit
+  a test to get a pass.
+- At the end of a milestone: update `docs/LOG.md` and the line above, then commit.
+- Ask before pushing (the GitHub repository is public) and before adding a dependency.
+- No hardware code (`car/real.py`) until the owner starts M11.
+
+## Conventions
+
+- SI units and radians in code. Names carry the unit: `height_m`, `max_steer_rad`.
+- Degrees only in `configs/*.yaml`, in keys ending in `_deg`. `car/config.py` converts them.
+- World frame: x right, y up, heading counter-clockwise from +x.
+- Car frame: x forward, y left, origin at the centre of the rear axle.
+- `steering` is in [-1, 1] and **positive means left**. `speed` is in m/s, never negative.
+- Images are RGB `uint8`, height x width x 3.
+- `car/` never imports from `sim/` (checked by a test).
+- Images are cropped and resized only in `car/preprocess.py`.
+- Windows and keyboard input go through `pygame`, never OpenCV.
+- Plain functions, small classes, type hints. No frameworks.
