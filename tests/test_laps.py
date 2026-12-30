@@ -64,3 +64,20 @@ def test_same_seed_and_commands_reproduce_the_same_run() -> None:
         return history
 
     assert run() == run()
+
+
+def test_a_clockwise_counter_counts_decreasing_progress_as_forward() -> None:
+    counter = LapCounter(10.0, 0.0, direction=-1)
+    assert counter.update(8.0) == 0  # 2 m backwards along the line, forwards for this run
+    assert counter.distance_m == pytest.approx(2.0)
+    for progress in (6.0, 4.0, 2.0):
+        assert counter.update(progress) == 0
+    assert counter.update(0.0) == 1
+    assert counter.distance_m == pytest.approx(10.0)
+    assert counter.update(1.0) == 1  # a step the wrong way does not remove a lap
+    assert counter.distance_m == pytest.approx(9.0)
+
+
+def test_a_counter_rejects_a_direction_that_is_not_one_or_minus_one() -> None:
+    with pytest.raises(ValueError):
+        LapCounter(10.0, 0.0, direction=0)

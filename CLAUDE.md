@@ -2,8 +2,8 @@
 
 The full brief is `PLAN.md`. Read it before writing code. Its section 2 rules always apply.
 
-**Current milestone:** M3 (manual driving) is done: the owner drove it on the Mac and the M2
-rendering speed is measured there (465 fps). M4 (the automatic driver) is next and not started.
+**Current milestone:** M4 (the automatic driver) is done and its acceptance check passes:
+100 of 100 runs, both directions, worst centre error 0.0448 m. M5 (data generation) is next.
 
 ## Commands
 

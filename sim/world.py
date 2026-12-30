@@ -26,17 +26,27 @@ class World:
         self.reset()
 
     def reset(
-        self, progress_m: float = 0.0, left_m: float = 0.0, turn_left_rad: float = 0.0
+        self,
+        progress_m: float = 0.0,
+        left_m: float = 0.0,
+        turn_left_rad: float = 0.0,
+        direction: int = 1,
     ) -> None:
-        """Place a stationary car on the track, optionally off centre or turned."""
-        x, y, heading = self.track.pose_at(progress_m)
+        """Place a stationary car on the track, optionally off centre or turned.
+
+        `direction` is 1 to face counter-clockwise, the way tracks are drawn, or -1 to
+        face the other way. `left_m` and `turn_left_rad` are relative to that facing.
+        """
+        x, y, road_heading = self.track.pose_at(progress_m)
+        heading = road_heading + (math.pi if direction == -1 else 0.0)
         self.state = CarState(
             x_m=x - left_m * math.sin(heading),
             y_m=y + left_m * math.cos(heading),
             heading_rad=heading + turn_left_rad,
         )
+        self.direction = direction
         self.position = self._locate()
-        self.laps = LapCounter(self.track.length_m, self.position.progress_m)
+        self.laps = LapCounter(self.track.length_m, self.position.progress_m, direction)
         self._steps = 0
         self._active = Command(steering=0.0, speed=0.0)
         self._latest = self._active
