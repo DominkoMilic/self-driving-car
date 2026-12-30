@@ -2,7 +2,8 @@
 
 The full brief is `PLAN.md`. Read it before writing code. Its section 2 rules always apply.
 
-**Current milestone:** M1 done. M2 (camera) waits for the owner's go-ahead.
+**Current milestone:** M3 (manual driving). M2 is approved, but its rendering speed still has to
+be measured on the Mac.
 
 ## Commands
 
@@ -11,6 +12,7 @@ uv sync                  # install the locked environment
 uv run ruff check .      # lint
 uv run ruff format .     # format
 uv run pytest            # test
+uv run python -m tools.camera_sheet   # camera views and rendering speed
 ```
 
 Run scripts as modules from the repository root, e.g. `uv run python -m tools.play`.
