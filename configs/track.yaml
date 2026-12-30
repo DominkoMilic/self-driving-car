@@ -1,0 +1,14 @@
+# Centre line: r(theta) = R * (1 + sum of a_k * cos(k * theta + phase_k))
+base_radius_m: [2.2, 2.8]
+harmonics: [2, 5]              # first and last k, both included
+amplitude_sum: [0.10, 0.35]
+centerline_points: 1200
+
+# A track that breaks any of these limits is rejected
+min_curve_radius_m: 0.70
+min_separation_m: 0.80         # between parts of the road that are not neighbours
+separation_ignore_m: 2.0       # parts closer than this along the road are neighbours
+world_size_m: 8.0
+
+road_width_m: 0.50
+texture_px_per_m: 200

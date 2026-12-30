@@ -1,0 +1,5 @@
+seed: 0
+# Write 0.001, not 1e-3: PyYAML reads 1e-3 as text.
+learning_rate: 0.001
+batch_size: 128
+mirror_probability: 0.5

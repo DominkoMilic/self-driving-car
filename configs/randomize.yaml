@@ -1,0 +1,7 @@
+# Per-run randomisation, used from M8. Each value is a [low, high] uniform range.
+# The remaining M8 items (colours, lighting, blur, noise, steering lag and offset)
+# have no ranges in PLAN.md yet and are added in that milestone.
+camera_height_scale: [0.90, 1.10]
+camera_pitch_offset_deg: [-3.0, 3.0]
+camera_fov_scale: [0.95, 1.05]
+extra_command_delay_s: [0.0, 0.150]
