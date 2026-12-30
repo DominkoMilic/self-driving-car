@@ -15,6 +15,7 @@ import yaml
 CONFIG_DIR = Path(__file__).resolve().parent.parent / "configs"
 
 Range = tuple[float, float]
+Rgb = tuple[int, int, int]
 
 
 @dataclass(frozen=True)
@@ -32,10 +33,12 @@ class CarConfig:
 @dataclass(frozen=True)
 class CameraConfig:
     height_m: float
+    forward_offset_m: float
     pitch_down_rad: float
     horizontal_fov_rad: float
     image_width_px: int
     image_height_px: int
+    background_rgb: Rgb
     crop_top_row: int
     crop_end_row: int
     input_width_px: int
@@ -53,6 +56,12 @@ class TrackConfig:
     separation_ignore_m: float
     world_size_m: float
     road_width_m: float
+    edge_line_width_m: float
+    center_line_width_m: float
+    center_dash_m: float
+    center_gap_m: float
+    floor_rgb: Rgb
+    line_rgb: Rgb
     texture_px_per_m: int
 
 

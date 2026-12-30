@@ -11,4 +11,12 @@ separation_ignore_m: 2.0       # parts closer than this along the road are neigh
 world_size_m: 8.0
 
 road_width_m: 0.50
+
+# Markings. PLAN.md gives no sizes or colours, so these are assumptions.
+edge_line_width_m: 0.05        # outer side is exactly on the road edge
+center_line_width_m: 0.03
+center_dash_m: 0.20            # stretched slightly so a whole number of dashes fits
+center_gap_m: 0.20
+floor_rgb: [95, 95, 95]
+line_rgb: [240, 240, 240]
 texture_px_per_m: 200
