@@ -64,10 +64,12 @@ shared crop and resize step (`car/preprocess.py`) and `tools/camera_sheet.py`.
 |---|---|---|
 | Marker position, 7 places at 3 car poses | within 2 px | worst 0.91 px |
 | Marker on the car's left is in the left half | yes | yes |
-| Rendering speed on the Mac | 100 fps | **not measured**; 253 to 325 fps here |
+| Rendering speed on the Mac | 100 fps | 465 and 467 fps, measured later (see M3) |
 | Owner check of the 12 views | looks right | approved by the owner |
 
-All 103 tests pass. The owner chose to start M3 before the Mac speed is measured.
+All 103 tests pass. The owner chose to start M3 before the Mac speed was measured. It was
+measured during the M3 owner check, on an Apple M3: two runs of `tools/camera_sheet.py`
+gave 465 and 467 frames per second, against the target of 100.
 
 **What failed and why**
 - One sample per image row, as PLAN.md describes, made distant lines break up and a 0.12 m
@@ -87,7 +89,7 @@ All 103 tests pass. The owner chose to start M3 before the Mac speed is measured
 **Limitation:** close up, one texture pixel (5 mm) covers about 3 image pixels, so near lines
 look slightly uneven.
 
-## M3. Manual driving (2026-12-30, waiting for the owner)
+## M3. Manual driving (2026-12-30)
 
 **Built:** the simulated world with command delay (`sim/world.py`), recording and loading of
 runs in the M5 format (`ml/dataset.py`) and the driving window (`tools/play.py`).
@@ -96,12 +98,40 @@ runs in the M5 format (`ml/dataset.py`) and the driving window (`tools/play.py`)
 
 | Check | Target | Result |
 |---|---|---|
-| Owner completes a lap and steering feels correct | yes | **waiting** |
+| Owner completes a lap and steering feels correct | yes | yes, on the Mac (below) |
 | A recorded run loads without errors | yes | yes, 3 of 3 full-lap runs |
 
 All 121 tests pass. A script that only pressed and released keys finished a lap at 0.6 m/s on
 seeds 0, 6 and 11, at most 0.066 m from the centre. One control step took about 6 ms of the
 50 ms available. This does not show how driving feels to a person.
+
+**Owner check** (Apple M3, 8 cores, macOS 27.0, Python 3.12.15 arm64)
+
+The owner drove three recorded runs in the real window and reported that the steering feels
+right. `uv sync` succeeded from this clone, all 121 tests pass and `ruff check` is clean, so
+macOS is no longer untested.
+
+| Run | Track seed | Track length | Distance driven | Mean speed | Furthest from centre |
+|---|---|---|---|---|---|
+| 1 | 0 | 17.45 m | 19.82 m | 0.64 m/s | 0.143 m |
+| 2 | 1 | 16.20 m | 26.29 m | 1.08 m/s | 0.387 m |
+| 3 | 7 | 17.08 m | 19.50 m | 1.20 m/s | 0.176 m |
+
+Each run covers more than one track length, the last at the car's top speed of 1.2 m/s. `C`
+started and stopped recording and printed the saved frame count every time: 619, 488 and 325
+frames. Distance driven is the `speed` column summed at the 20 Hz control rate, because the
+lap counter is drawn in the window but not written to `log.csv`.
+
+All three runs load back through `load_run` with no missing images and every image 320 x 240,
+so the recording format round-trips on macOS as well.
+
+**Run 2 left the road.** The road edge is 0.25 m from the centre and the car reached 0.387 m.
+Whether the steering or the driving caused this is not established. The other two runs stayed
+inside, including seed 7 at full speed.
+
+**Not explained:** steering reached full lock in all three runs, while the mean steering was
+only 0.15 to 0.19 and the sign never changed. The owner reports the feel is right, so nothing
+is changed, but if a later milestone needs finer control, `STEER_RATE` is the knob.
 
 **Decisions**
 - Keys are on or off, so steering and speed move gradually while a key is held. Steering
