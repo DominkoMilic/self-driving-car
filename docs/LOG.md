@@ -140,3 +140,46 @@ is changed, but if a later milestone needs finer control, `STEER_RATE` is the kn
 - `R` and `N` end a recording, because a run must be continuous.
 - Images are saved at 320 x 240 as JPEG with quality 95, about 8 kB each.
 - A stop command keeps the steering, so the car does not swerve off a bend while braking.
+
+## M4. Automatic driver (2026-12-30)
+
+**Built:** the pure pursuit expert (`sim/expert.py`), which follows the true centre line and is
+the teacher for M5 and M6. Driving the other way round, deferred from M1, is now supported:
+`sim/world.py` can face the car either way at reset and `sim/laps.py` counts laps in either
+direction, so progress that moves the intended way always counts as forward.
+
+**Measured** (Apple M3, macOS 27.0; 50 seeds x 2 directions, 2 laps each)
+
+| Check | Target | Result |
+|---|---|---|
+| Runs completing 2 laps without leaving the road | 50 of 50, both directions | **100 of 100** |
+| Worst centre error over every run | under 0.10 m | **0.0448 m** |
+| Worst centre error, counter-clockwise | under 0.10 m | 0.0448 m |
+| Worst centre error, clockwise | under 0.10 m | 0.0434 m |
+| The same, with 0.15 s of command delay | not required | 100 of 100, worst 0.0479 m |
+
+All 134 tests pass. The acceptance check is `tests/test_expert.py`, not a throwaway script, so
+`uv run pytest` reproduces it in about 5 s. A lap takes 15.1 s of simulated time, or 15.4 s
+with the delay. Seeds 0 to 49 are used, inside the training range, which is safe because the
+expert reads the track instead of learning from it.
+
+**Better than the prototype:** PLAN.md reports never more than 0.05 m from the centre; the
+worst here is 0.0448 m without delay and 0.0479 m with 0.15 s of it. The margin to the 0.10 m
+limit is more than a factor of two, so no tuning was needed.
+
+**Decisions**
+- The look-ahead point is taken along the centre line from the car's own projection onto it,
+  so `distance_to_target` in PLAN.md is the straight-line reach to that point, which differs
+  from the look-ahead whenever the car is off centre.
+- `speed = 1.2 - 0.6 * abs(steering)` is kept as the two absolute values PLAN.md gives, and
+  the result is clamped to `max_speed_mps`. They are not written as fractions of the top
+  speed, because PLAN.md does not say they should follow it.
+- The expert lives in `sim/`, as PLAN.md's layout says, because it reads ground truth. The
+  rule that `car/` never imports `sim/` is what makes this the only possible place.
+- `left_m` at reset is measured from the way the car faces, so the two directions start on
+  opposite sides of the centre line. M5 needs this for its off-centre starts.
+
+**Found:** a first version of the clockwise lap test stepped progress from 9.0 m to 0.5 m on a
+10 m track. That wraps forward past the start, which is backwards for a clockwise run, so the
+counter was right and the test was wrong. `LapCounter` requires updates less than half a lap
+apart, and a test has to respect that too.

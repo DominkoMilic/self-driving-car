@@ -80,3 +80,25 @@ def test_same_commands_give_the_same_images() -> None:
         return world.read().image
 
     assert np.array_equal(run(), run())
+
+
+def test_reset_can_face_the_car_the_other_way_round() -> None:
+    world = make_world()
+    world.reset()
+    forwards = world.state.heading_rad
+    world.reset(direction=-1)
+    turn = (world.state.heading_rad - forwards + math.pi) % (2 * math.pi) - math.pi
+    assert abs(turn) == pytest.approx(math.pi)
+    assert world.direction == -1
+    assert abs(world.position.center_error_m) == pytest.approx(0.0, abs=1e-6)
+
+
+def test_off_centre_start_is_measured_from_the_way_the_car_faces() -> None:
+    """`left_m` means the car's left, so the two directions start on opposite sides."""
+    world = make_world()
+    world.reset(left_m=0.12, direction=1)
+    forwards = world.position.center_error_m
+    world.reset(left_m=0.12, direction=-1)
+    backwards = world.position.center_error_m
+    assert forwards == pytest.approx(0.12, abs=1e-3)
+    assert backwards == pytest.approx(-0.12, abs=1e-3)
