@@ -1,0 +1,364 @@
+# Self-driving mini RC car: project plan
+
+This file is the working brief for the coding agent. Read all of it before writing code.
+
+## 1. Goal
+
+Build a small RC car that drives a taped track by itself using one camera and a neural network. All software is written and tested in our own simulator first. Hardware is bought only after the software works.
+
+**Definition of done, software phase:** a network trained only on simulator data finishes at least 18 of 20 unseen tracks (2 laps each) without leaving the road, runs from an ONNX file, and stops for obstacles.
+
+**Purpose:** a portfolio/CV project and possibly a university thesis. Readable code, honest measurements and good documentation matter as much as the result.
+
+### Not in scope for now
+
+- Donkeycar, ROS 2, Unity, Godot or any 3D engine
+- Lidar, mapping, reinforcement learning
+- Stop sign or object detection (possible later, trained on real photos)
+- Predicting throttle with the network. Version 1 predicts steering only.
+
+## 2. Rules for the agent
+
+1. Work on one milestone at a time, in order. Do not start the next until every acceptance check passes.
+2. Run the checks and show real output. Never report a result that was not measured. If a target is missed, say so and show the numbers.
+3. Do not lower a target, change an evaluation seed or edit a test to make it pass. Propose the change and wait for the owner.
+4. At the end of each milestone, update `docs/LOG.md` with what was built, the measured results, and what failed and why.
+5. Commit at the end of each milestone. Ask before pushing or making anything public.
+6. Ask before adding a dependency not listed in section 3.
+7. Never put passwords, SSH keys or tokens in the repository.
+8. Do not write `car/real.py` or buy or order anything until the owner says the hardware phase has started.
+9. Keep it simple: plain functions and small classes, type hints, no framework or plugin system.
+
+Stop and ask the owner to look at the result where a milestone says **Owner check**.
+
+## 3. Environment
+
+- Development machine: MacBook Air M3, macOS, Apple Silicon
+- Python 3.12, managed with `uv`, with a committed lock file
+- Runtime: `numpy`, `scipy`, `opencv-python-headless`, `pygame`, `pyyaml`, `torch`, `onnx`, `onnxruntime`, `matplotlib`
+- Development: `pytest`, `ruff`
+- Use `opencv-python-headless`, not `opencv-python`. All windows and keyboard input go through `pygame`, which avoids two libraries both bundling SDL on macOS.
+- Device selection order: `cuda`, `mps`, `cpu`. Every script takes `--device` to override it.
+- The simulator must run without a window, so it works in tests and on a cluster.
+
+## 4. Repository layout
+
+```text
+rc-car/
+├── PLAN.md
+├── CLAUDE.md              # short: commands, conventions, current milestone
+├── README.md
+├── pyproject.toml
+├── configs/
+│   ├── car.yaml           # size, steering, speed, delays
+│   ├── camera.yaml        # position, pitch, field of view, crop
+│   ├── track.yaml
+│   ├── randomize.yaml
+│   └── train.yaml
+├── car/
+│   ├── interfaces.py      # Camera, Actuator, DistanceSensor, Command
+│   ├── preprocess.py      # the ONLY place images are cropped/resized
+│   ├── policy.py          # expert, PyTorch and ONNX policies
+│   ├── safety.py
+│   ├── drive.py           # main control loop
+│   └── real.py            # hardware phase only
+├── sim/
+│   ├── track.py
+│   ├── physics.py
+│   ├── camera.py
+│   ├── world.py           # ties the parts together, implements interfaces
+│   ├── expert.py          # pure pursuit driver
+│   └── randomize.py
+├── ml/
+│   ├── dataset.py
+│   ├── model.py
+│   ├── train.py
+│   ├── evaluate.py        # closed-loop driving test
+│   └── export.py
+├── tools/
+│   ├── play.py            # drive with the keyboard
+│   ├── generate.py        # automatic data generation
+│   └── inspect_data.py    # contact sheets and histograms
+├── jobs/train.pbs
+├── docs/LOG.md
+└── tests/
+```
+
+`data/`, `runs/` and model files are git-ignored.
+
+**Main design rule:** `car/` must never import from `sim/`. The control loop receives objects that match the interfaces and does not know whether they are simulated or real.
+
+## 5. Conventions and interfaces
+
+Fix these on day one. Most bugs in this kind of project are sign or unit errors.
+
+- SI units everywhere: metres, seconds, radians. Degrees only in config files, converted on load.
+- World frame: x right, y up, seen from above. Heading is counter-clockwise from +x.
+- Car frame: x forward, y left, origin at the centre of the rear axle.
+- `steering` is in [-1, 1]. **Positive means left.**
+- `speed` is a target in m/s and never negative in version 1.
+- Images are RGB `uint8`, height x width x 3. Convert at the edges if a library uses BGR.
+
+```python
+@dataclass(frozen=True)
+class Command:
+    steering: float   # -1 (right) .. 1 (left)
+    speed: float      # target speed, m/s
+
+@dataclass(frozen=True)
+class Frame:
+    image: np.ndarray  # RGB uint8
+    t: float           # capture time, seconds, monotonic
+
+class Camera(Protocol):
+    def read(self) -> Frame: ...
+
+class Actuator(Protocol):
+    def apply(self, cmd: Command) -> None: ...
+    def stop(self) -> None: ...
+
+class DistanceSensor(Protocol):
+    def read(self) -> float | None: ...   # metres; None = invalid reading
+```
+
+## 6. Starting parameters
+
+These are assumptions for a small car. All live in config files and get replaced by measurements once the real car exists.
+
+| Parameter | Value |
+|---|---|
+| Wheelbase | 0.17 m |
+| Maximum steering angle | 25 degrees |
+| Steering lag (time constant) | 0.08 s |
+| Speed lag (time constant) | 0.25 s |
+| Maximum speed | 1.2 m/s |
+| Physics step | 0.01 s |
+| Control rate | 20 Hz |
+| Road width | 0.50 m |
+| Minimum centre line radius | 0.70 m |
+| Camera height | 0.12 m |
+| Camera pitch | 20 degrees down |
+| Horizontal field of view | 100 degrees |
+| Camera image | 320 x 240 |
+| Network input | 200 x 66 |
+
+The car's tightest turn is `0.17 / tan(25 deg)`, about 0.36 m, so the 0.70 m minimum leaves room for correction.
+
+## 7. Milestones
+
+### M0. Project setup
+
+Create the layout, configs, config loader, linting and a first test.
+
+**Accept when:** `uv sync`, `uv run ruff check .` and `uv run pytest` all succeed from a fresh clone.
+
+### M1. Track and physics
+
+**Track.** Generate a closed centre line in polar form, which cannot cross itself:
+
+```text
+r(theta) = R * (1 + sum over k=2..5 of a_k * cos(k*theta + phase_k))
+```
+
+- `R` uniform in 2.2 to 2.8 m
+- draw `a_k` as uniform(0, 1) / k, then rescale so they sum to a uniform value in 0.10 to 0.35
+- resample to equal spacing along the length (about 1,200 points)
+- reject the track if the minimum radius is under 0.70 m, if two parts of it more than 2 m apart along the road come closer than 0.80 m, or if the road does not fit in an 8 x 8 m world
+- the same seed must always give the same track
+
+Quick prototype result: about 86% of random tracks were accepted, with lengths of about 14 to 19 m.
+
+**Physics.** Kinematic bicycle model with first-order lag on steering and speed:
+
+```text
+steer += (target_steer - steer) * dt / tau_steer
+v     += (target_v - v) * dt / tau_speed
+x     += v * cos(heading) * dt
+y     += v * sin(heading) * dt
+heading += v / wheelbase * tan(steer) * dt
+```
+
+**Also needed:** signed distance to the centre line, progress along the track, lap counter, and an off-track flag (car reference point more than half a road width from the centre line). The lap counter must handle crossing the start line and must not count driving backwards.
+
+**Accept when tests show:**
+- constant steering drives a circle with radius within 2% of `wheelbase / tan(angle)`
+- positive steering increases heading
+- 200 seeds give valid tracks that obey every limit
+- the same seed and commands reproduce the same path
+
+### M2. Camera
+
+Draw the track once as a top-down texture at 200 pixels per metre (1600 x 1600). Markings: solid white edges, dashed centre line, plain floor. Keep markings left/right symmetric, because training mirrors the images.
+
+For each frame:
+1. For every pixel, precompute its ray in the car frame from field of view, pitch and height, and where it hits the floor. This never changes unless the camera moves, so cache it.
+2. Rotate and translate those floor points by the car's pose.
+3. Sample the texture with `cv2.remap`.
+4. Fill pixels above the horizon with a background colour, and points outside the world with floor colour.
+
+With the parameters above, focal length is about 134 px and the horizon is at about row 71. `preprocess.py` keeps rows 75 to 181, then resizes to 200 x 66. This covers floor from about 0.12 m to 4.7 m ahead of the camera.
+
+**Accept when:**
+- a floor marker at a known position appears within 2 px of its calculated position
+- a marker to the car's left appears in the left half of the image
+- rendering runs at 100 frames per second or more on the Mac
+- **Owner check:** a sheet of 12 camera views next to their top-down positions looks right
+
+### M3. Manual driving
+
+`tools/play.py` opens a window with the camera view, a top-down view, speed and distance from centre. Arrow keys drive, `R` resets, `N` loads a new track, `Space` stops, `C` starts and stops recording.
+
+**Accept when:** **Owner check:** the owner completes a lap and steering feels correct, and a recorded run loads without errors.
+
+### M4. Automatic driver
+
+Pure pursuit on the true centre line. Aim at a point ahead by `clamp(0.3 + 0.3 * v, 0.35, 0.9)` metres:
+
+```text
+angle = atan2(2 * wheelbase * sin(alpha), distance_to_target)
+steering = clamp(angle / max_steer, -1, 1)
+speed = 1.2 - 0.6 * abs(steering)
+```
+
+Quick prototype result: 50 of 50 tracks completed, never more than 0.05 m from the centre, even with 0.15 s of command delay.
+
+**Accept when:** it completes 2 laps on 50 of 50 seeds, both directions, with a maximum centre error under 0.10 m.
+
+### M5. Data generation
+
+`tools/generate.py` drives many tracks and saves data without a window.
+
+**Recovery data is the point of this step.** Perfect driving alone teaches the network nothing about getting back to the centre.
+
+- **Noise:** drive with `expert + noise`, but save the clean expert steering as the label. Use smooth noise, `n = 0.9 * n + normal(0, 0.05)`, updated at 20 Hz. In the prototype, 0.05 finished every track, 0.10 left the road on 8 of 50, and 0.15 almost always left it. Start at 0.05.
+- **Bad starts:** begin runs up to 0.15 m off centre and up to 20 degrees off heading.
+- **Both directions**, in equal amounts.
+- End a run when the car leaves the road and drop its last 0.5 s.
+- The label belongs to the state in which the image was captured. Do not shift it in time.
+
+Format:
+
+```text
+data/<dataset>/<run_id>/
+├── meta.json      # track seed, direction, config, git commit
+├── log.csv        # frame, t, steering_label, steering_applied, speed, center_error, heading_error
+└── images/000000.jpg
+```
+
+**Seed ranges, never mixed:**
+
+| Use | Track seeds |
+|---|---|
+| Training | 0 to 9,999 |
+| Validation | 10,000 to 10,999 |
+| Final test | 20,000 to 20,019 |
+
+Split by track, never by frame. Neighbouring frames are nearly identical, so a random frame split gives falsely good results.
+
+**Accept when:** 20,000 training and 4,000 validation frames exist, `inspect_data.py` shows a steering histogram balanced left/right, and **Owner check:** 50 random images with the steering drawn on them look right.
+
+### M6. Model and training
+
+PilotNet: five convolutions (24, 36, 48 filters of 5x5 with stride 2, then 64 and 64 of 3x3), then dense layers of 100, 50, 10 and 1. For a 3 x 66 x 200 input that is 252,219 parameters. Limit the output with `tanh`.
+
+- Put image normalisation inside the model, so the exported file includes it.
+- Loss: Huber on steering. Optimiser: AdamW, learning rate 1e-3, batch 128, early stopping.
+- Mirror images with 50% chance and negate the steering label.
+- Fix random seeds. Save config, git commit, curves and best checkpoint in `runs/<run_id>/`.
+- Support `--resume`, because cluster jobs have time limits.
+- Also report two simple baselines: always steer 0, and always steer the mean.
+
+**Accept when:** the network can overfit 100 images (proves the code learns), validation error clearly beats both baselines, and training runs on `mps`.
+
+### M7. Driving test
+
+Low validation error does not prove the car can drive. `ml/evaluate.py` lets the network drive and reports per track: finished or not, laps, off-track count, mean and maximum centre error, and steering smoothness. It writes `results.json` and a video.
+
+Use validation seeds while developing. Run the final test seeds only when a model is considered finished, and log every time they are used.
+
+**Accept when:** the network finishes 2 laps on at least 16 of 20 validation tracks, with no randomisation.
+
+**Owner check:** this is the moment to show the video to the professor.
+
+### M8. Make it robust
+
+1. **Randomise per run:** floor and line colours, brightness, contrast, shadows, blur, image noise, camera height (+/-10%), pitch (+/-3 degrees), field of view (+/-5%), steering lag, steering offset, and 0 to 150 ms of extra command delay.
+2. **DAgger:** let the network drive, have the expert label every frame, add those frames, retrain. Do 2 or 3 rounds.
+3. **Compare honestly:** PilotNet against one smaller and one larger network. Report parameters, driving results and inference time.
+4. **Ablation:** with and without noise recovery, randomisation and DAgger. This table is the most valuable part for a CV or thesis.
+
+**Accept when:** at least 18 of 20 final test tracks are finished with randomisation on.
+
+### M9. Safety and export
+
+**Safety layer**, applied after the network and independent of it:
+- limit steering, steering rate and speed
+- stop if `distance < margin + v * delay + v^2 / (2 * braking)`
+- stop if the newest camera frame is older than 200 ms
+- stop on an invalid command (NaN or infinity), an exception, or repeated invalid sensor readings
+- after an emergency stop, stay stopped until a person resets it
+
+Add simple obstacles and a ray-based distance sensor to the simulator.
+
+**Export:** ONNX, run with `onnxruntime`.
+
+**Accept when:** ONNX and PyTorch outputs differ by less than 1e-4 on 500 images, every safety rule has its own test, the car stops before 50 of 50 obstacles placed on straights, and the ONNX model repeats the M8 driving result.
+
+### M10. Supek cluster (only after the professor arranges access)
+
+The project does not depend on this. It is for the comparisons in M8 and later, larger models.
+
+- Supek uses **PBS Pro**, so jobs are submitted with `qsub`, not Slurm's `sbatch`.
+- Access is for registered research, theses and teaching. For a thesis, the mentor submits the request.
+- Results produced there must acknowledge the SRCE service.
+- **Not confirmed, check the SRCE wiki first:** GPU queue name, time limits, memory limits, and how PyTorch is provided.
+- The owner logs in and submits jobs. The agent only prepares files.
+
+Template:
+
+```bash
+#!/bin/bash
+#PBS -N rc-car-train
+#PBS -q gpu
+#PBS -l select=1:ncpus=8:ngpus=1:mem=32GB
+cd "$PBS_O_WORKDIR"
+# load PyTorch here, following the SRCE documentation
+python -m ml.train --config configs/train.yaml --device cuda --resume
+```
+
+**Accept when:** a one-epoch test job finishes and gives results similar to the Mac.
+
+### M11. Hardware (only when the owner starts it)
+
+Expected parts: Raspberry Pi 5 (4 GB), wide-angle camera, small car chassis with real steering, motor driver, distance sensor, battery, microSD card. Check that the chassis has **steered front wheels**. Many cheap kits turn by running the left and right wheels at different speeds, which does not match our physics.
+
+Order of work:
+1. Test each part alone, with the wheels off the ground.
+2. **Independent motor cut-off.** Many PWM boards keep sending the last command if the program crashes, so software alone is not enough. Use a hardware or microcontroller timeout, plus a switch that cuts motor power.
+3. Write `car/real.py` using the same interfaces.
+4. Measure wheelbase, maximum steering, speed, braking and total delay. Calibrate the camera. Update the configs and retrain.
+5. Drive manually and record real data.
+6. Run the network without connecting the motors, and compare its steering to the human's.
+7. Drive slowly on a taped track, at about 0.3 m/s, with a hand on the switch.
+8. Fine-tune on real data, then increase speed gradually.
+
+**Accept when:** 10 laps in a row without help, on video, with loop time and interventions reported.
+
+## 8. Known risks
+
+| Risk | What to do |
+|---|---|
+| Good validation error, bad driving | Trust M7, not the loss. Check recovery data first. |
+| Car drifts to one side | Check steering sign, mirrored labels and left/right balance |
+| Car weaves | Check delay, speed and label timing |
+| Training and driving see different images | Both must use `car/preprocess.py`; add a test |
+| Works in the simulator, fails in reality | More randomisation, measured parameters, some real data |
+| Simulator grows forever | Freeze its features after M9 |
+
+## 9. README for the finished project
+
+Short description, driving video at the top, architecture diagram, how to run it in three commands, results table with the ablation, what failed and how it was fixed, limitations, and acknowledgements.
+
+## 10. First task
+
+Read this file. List anything unclear or contradictory. Then create `CLAUDE.md`, complete **M0 only**, show the check results, and stop.
