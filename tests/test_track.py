@@ -78,6 +78,9 @@ def test_locate_recovers_progress_and_signed_distance(tracks: list[Track], offse
             position = track.locate(x - offset * np.sin(heading), y + offset * np.cos(heading))
             gap = (position.progress_m - progress + track.length_m / 2) % track.length_m
             assert position.center_error_m == pytest.approx(offset, abs=1e-3)
+            assert position.road_heading_rad == pytest.approx(heading, abs=0.05) or abs(
+                abs(position.road_heading_rad - heading) - 2 * np.pi
+            ) == pytest.approx(0.0, abs=0.05)
             assert gap - track.length_m / 2 == pytest.approx(0.0, abs=0.02)
 
 
