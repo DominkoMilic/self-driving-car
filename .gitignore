@@ -1,0 +1,16 @@
+# Generated data, training runs and models
+data/
+runs/
+*.pt
+*.pth
+*.onnx
+*.onnx.data
+
+# Python
+.venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+
+# macOS
+.DS_Store
