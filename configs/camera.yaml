@@ -5,6 +5,7 @@ pitch_down_deg: 20.0
 horizontal_fov_deg: 100.0
 image_width_px: 320
 image_height_px: 240
+floor_sample_m: 0.025          # simulator only: spacing of floor samples averaged into a pixel
 background_rgb: [150, 165, 180]  # everything above the horizon
 
 # Preprocessing: keep rows crop_top_row up to but not including crop_end_row,
