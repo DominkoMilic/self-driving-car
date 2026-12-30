@@ -52,3 +52,37 @@ Lengths were 13.9 to 19.1 m, as expected. The cause of the difference is not kno
   backwards must be driven forwards again before it counts.
 - Off-track uses the rear axle centre, as PLAN.md says, so a front wheel can cross the line first.
 - `command_delay_s` is not used yet. It belongs in `sim/world.py`, with the control loop.
+
+## M2. Camera (2026-12-30, waiting for the owner)
+
+**Built:** the top-down track texture (`sim/texture.py`), the camera (`sim/camera.py`), the
+shared crop and resize step (`car/preprocess.py`) and `tools/camera_sheet.py`.
+
+**Measured** (Linux x86-64, 4 cores)
+
+| Check | Target | Result |
+|---|---|---|
+| Marker position, 7 places at 3 car poses | within 2 px | worst 0.91 px |
+| Marker on the car's left is in the left half | yes | yes |
+| Rendering speed on the Mac | 100 fps | **not measured**; 253 to 325 fps here |
+| Owner check of the 12 views | looks right | **waiting** |
+
+All 103 tests pass.
+
+**What failed and why**
+- One sample per image row, as PLAN.md describes, made distant lines break up and a 0.12 m
+  marker at 2 m vanish, because one row there covers about 0.2 m of floor. Distant rows now
+  average up to 32 samples, spaced 0.025 m apart. Lines 0.05 m wide have no holes at any tested
+  distance up to 3.5 m. Eight samples in every row was slower (100 fps) and less accurate.
+- The first marker test rounded the dot to a whole texture pixel, an error of over 2 image
+  pixels close up. The dot is now drawn at its exact position. The 2 px limit did not change.
+
+**Decisions**
+- The camera sits 0.17 m ahead of the rear axle (assumed: above the front axle).
+- Pixel centres are whole numbers, so the image centre is row 119.5. The crop then sees
+  0.12 to 4.1 m ahead, not the 4.7 m in PLAN.md, which uses row 120.
+- Line widths, dash lengths and colours are assumptions, in `configs/track.yaml`.
+- The outer side of each edge line is on the road edge, so all markings stay inside the world.
+
+**Limitation:** close up, one texture pixel (5 mm) covers about 3 image pixels, so near lines
+look slightly uneven.
