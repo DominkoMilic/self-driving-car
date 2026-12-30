@@ -2,8 +2,8 @@
 
 The full brief is `PLAN.md`. Read it before writing code. Its section 2 rules always apply.
 
-**Current milestone:** M3 (manual driving) is built and waits for the owner check. The M2
-rendering speed still has to be measured on the Mac. Do not start M4 before both.
+**Current milestone:** M3 (manual driving) is done: the owner drove it on the Mac and the M2
+rendering speed is measured there (465 fps). M4 (the automatic driver) is next and not started.
 
 ## Commands
 
