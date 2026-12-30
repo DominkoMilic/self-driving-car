@@ -38,6 +38,7 @@ class CameraConfig:
     horizontal_fov_rad: float
     image_width_px: int
     image_height_px: int
+    floor_sample_m: float
     background_rgb: Rgb
     crop_top_row: int
     crop_end_row: int
