@@ -86,3 +86,27 @@ All 103 tests pass. The owner chose to start M3 before the Mac speed is measured
 
 **Limitation:** close up, one texture pixel (5 mm) covers about 3 image pixels, so near lines
 look slightly uneven.
+
+## M3. Manual driving (2026-12-30, waiting for the owner)
+
+**Built:** the simulated world with command delay (`sim/world.py`), recording and loading of
+runs in the M5 format (`ml/dataset.py`) and the driving window (`tools/play.py`).
+
+**Measured** (Linux x86-64, without a real window)
+
+| Check | Target | Result |
+|---|---|---|
+| Owner completes a lap and steering feels correct | yes | **waiting** |
+| A recorded run loads without errors | yes | yes, 3 of 3 full-lap runs |
+
+All 121 tests pass. A script that only pressed and released keys finished a lap at 0.6 m/s on
+seeds 0, 6 and 11, at most 0.066 m from the centre. One control step took about 6 ms of the
+50 ms available. This does not show how driving feels to a person.
+
+**Decisions**
+- Keys are on or off, so steering and speed move gradually while a key is held. Steering
+  returns to straight when released. Speed is held until slowed down or stopped.
+- The window updates at the 20 Hz control rate, so it shows what the network will see.
+- `R` and `N` end a recording, because a run must be continuous.
+- Images are saved at 320 x 240 as JPEG with quality 95, about 8 kB each.
+- A stop command keeps the steering, so the car does not swerve off a bend while braking.

@@ -3,7 +3,7 @@
 A small RC car that learns to follow a taped track with one camera and a neural network.
 The software is built and tested in its own simulator before any hardware is bought.
 
-**Status:** the simulated track, car physics and camera work. There is no trained network yet.
+**Status:** you can drive the simulated car with the keyboard. There is no trained network yet.
 See [PLAN.md](PLAN.md) for the plan and [docs/LOG.md](docs/LOG.md) for progress.
 
 ## Setup
@@ -15,3 +15,12 @@ uv sync
 uv run ruff check .
 uv run pytest
 ```
+
+## Drive the simulator
+
+```bash
+uv run python -m tools.play
+```
+
+Arrow keys drive, `Space` stops, `R` resets, `N` loads the next track, `C` starts and stops
+recording, `Esc` quits. Recordings are saved in `data/manual/`.
