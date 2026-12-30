@@ -2,8 +2,8 @@
 
 The full brief is `PLAN.md`. Read it before writing code. Its section 2 rules always apply.
 
-**Current milestone:** M2 (camera) is built. It waits for the owner check and the speed
-measurement on the Mac. Do not start M3 before both.
+**Current milestone:** M3 (manual driving). M2 is approved, but its rendering speed still has to
+be measured on the Mac.
 
 ## Commands
 

@@ -53,7 +53,7 @@ Lengths were 13.9 to 19.1 m, as expected. The cause of the difference is not kno
 - Off-track uses the rear axle centre, as PLAN.md says, so a front wheel can cross the line first.
 - `command_delay_s` is not used yet. It belongs in `sim/world.py`, with the control loop.
 
-## M2. Camera (2026-12-30, waiting for the owner)
+## M2. Camera (2026-12-30)
 
 **Built:** the top-down track texture (`sim/texture.py`), the camera (`sim/camera.py`), the
 shared crop and resize step (`car/preprocess.py`) and `tools/camera_sheet.py`.
@@ -65,9 +65,9 @@ shared crop and resize step (`car/preprocess.py`) and `tools/camera_sheet.py`.
 | Marker position, 7 places at 3 car poses | within 2 px | worst 0.91 px |
 | Marker on the car's left is in the left half | yes | yes |
 | Rendering speed on the Mac | 100 fps | **not measured**; 253 to 325 fps here |
-| Owner check of the 12 views | looks right | **waiting** |
+| Owner check of the 12 views | looks right | approved by the owner |
 
-All 103 tests pass.
+All 103 tests pass. The owner chose to start M3 before the Mac speed is measured.
 
 **What failed and why**
 - One sample per image row, as PLAN.md describes, made distant lines break up and a 0.12 m
