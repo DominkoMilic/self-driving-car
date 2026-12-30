@@ -1,9 +1,11 @@
 # Camera mounting and optics
 height_m: 0.12
+forward_offset_m: 0.17        # ahead of the rear axle; assumed above the front axle
 pitch_down_deg: 20.0
 horizontal_fov_deg: 100.0
 image_width_px: 320
 image_height_px: 240
+background_rgb: [150, 165, 180]  # everything above the horizon
 
 # Preprocessing: keep rows crop_top_row up to but not including crop_end_row,
 # i.e. rows 75 to 181, then resize to the network input size.
