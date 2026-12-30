@@ -1,0 +1,116 @@
+"""Typed settings, loaded from the YAML files in configs/.
+
+Config files hold angles in degrees, in keys ending in `_deg`. The loader converts
+them to radians and stores them in fields ending in `_rad`, so no other code
+handles degrees. Missing, unknown or wrongly typed keys raise an error.
+"""
+
+import math
+from dataclasses import dataclass, fields
+from pathlib import Path
+from typing import Any, get_args, get_origin, get_type_hints
+
+import yaml
+
+CONFIG_DIR = Path(__file__).resolve().parent.parent / "configs"
+
+Range = tuple[float, float]
+
+
+@dataclass(frozen=True)
+class CarConfig:
+    wheelbase_m: float
+    max_steer_rad: float
+    steer_lag_s: float
+    speed_lag_s: float
+    max_speed_mps: float
+    command_delay_s: float
+    physics_step_s: float
+    control_rate_hz: float
+
+
+@dataclass(frozen=True)
+class CameraConfig:
+    height_m: float
+    pitch_down_rad: float
+    horizontal_fov_rad: float
+    image_width_px: int
+    image_height_px: int
+    crop_top_row: int
+    crop_end_row: int
+    input_width_px: int
+    input_height_px: int
+
+
+@dataclass(frozen=True)
+class TrackConfig:
+    base_radius_m: Range
+    harmonics: tuple[int, int]
+    amplitude_sum: Range
+    centerline_points: int
+    min_curve_radius_m: float
+    min_separation_m: float
+    separation_ignore_m: float
+    world_size_m: float
+    road_width_m: float
+    texture_px_per_m: int
+
+
+@dataclass(frozen=True)
+class RandomizeConfig:
+    camera_height_scale: Range
+    camera_pitch_offset_rad: Range
+    camera_fov_scale: Range
+    extra_command_delay_s: Range
+
+
+@dataclass(frozen=True)
+class TrainConfig:
+    seed: int
+    learning_rate: float
+    batch_size: int
+    mirror_probability: float
+
+
+def load_config[T](config_type: type[T], path: Path) -> T:
+    """Read a YAML file into `config_type`, converting degrees to radians."""
+    raw = yaml.safe_load(path.read_text(encoding="utf-8"))
+    if not isinstance(raw, dict):
+        raise ValueError(f"{path}: expected 'key: value' settings")
+
+    types = get_type_hints(config_type)
+    yaml_keys = {_yaml_key(f.name): f.name for f in fields(config_type)}
+    missing = sorted(yaml_keys.keys() - raw.keys())
+    unknown = sorted(raw.keys() - yaml_keys.keys(), key=str)
+    if missing or unknown:
+        raise ValueError(f"{path}: missing keys {missing}, unknown keys {unknown}")
+
+    values = {}
+    for key, name in yaml_keys.items():
+        value = _check_type(raw[key], types[name], f"{path}: {key}")
+        values[name] = _to_radians(value) if key.endswith("_deg") else value
+    return config_type(**values)
+
+
+def _yaml_key(field_name: str) -> str:
+    if field_name.endswith("_rad"):
+        return field_name.removesuffix("_rad") + "_deg"
+    return field_name
+
+
+def _check_type(value: Any, expected: Any, where: str) -> Any:
+    if get_origin(expected) is tuple:
+        item_types = get_args(expected)
+        if isinstance(value, list) and len(value) == len(item_types):
+            return tuple(_check_type(v, t, where) for v, t in zip(value, item_types, strict=True))
+    elif expected is float and type(value) in (int, float) and math.isfinite(value):
+        return float(value)
+    elif expected is int and type(value) is int:
+        return value
+    raise TypeError(f"{where}: expected {expected}, got {value!r}")
+
+
+def _to_radians(value: float | tuple[float, ...]) -> float | tuple[float, ...]:
+    if isinstance(value, tuple):
+        return tuple(math.radians(v) for v in value)
+    return math.radians(value)
