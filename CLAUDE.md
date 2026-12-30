@@ -2,8 +2,8 @@
 
 The full brief is `PLAN.md`. Read it before writing code. Its section 2 rules always apply.
 
-**Current milestone:** M3 (manual driving). M2 is approved, but its rendering speed still has to
-be measured on the Mac.
+**Current milestone:** M3 (manual driving) is built and waits for the owner check. The M2
+rendering speed still has to be measured on the Mac. Do not start M4 before both.
 
 ## Commands
 
@@ -13,6 +13,7 @@ uv run ruff check .      # lint
 uv run ruff format .     # format
 uv run pytest            # test
 uv run python -m tools.camera_sheet   # camera views and rendering speed
+uv run python -m tools.play           # drive with the keyboard
 ```
 
 Run scripts as modules from the repository root, e.g. `uv run python -m tools.play`.
