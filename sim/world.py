@@ -1,0 +1,85 @@
+"""One simulated car on one track. Implements the Camera and Actuator interfaces."""
+
+import math
+from collections import deque
+
+from car.config import CameraConfig, CarConfig, TrackConfig
+from car.interfaces import Command, Frame
+from sim.camera import FloorCamera
+from sim.laps import LapCounter
+from sim.physics import CarState, step
+from sim.texture import draw_track
+from sim.track import Track, TrackPosition
+
+
+class World:
+    """Time moves only when `advance` is called, so a run never depends on computer speed."""
+
+    def __init__(
+        self, track: Track, car: CarConfig, camera: CameraConfig, track_config: TrackConfig
+    ) -> None:
+        self.track = track
+        self.texture = draw_track(track, track_config)
+        self._car = car
+        self._camera = FloorCamera(camera, track_config)
+        self._delay_steps = round(car.command_delay_s / car.physics_step_s)
+        self.reset()
+
+    def reset(
+        self, progress_m: float = 0.0, left_m: float = 0.0, turn_left_rad: float = 0.0
+    ) -> None:
+        """Place a stationary car on the track, optionally off centre or turned."""
+        x, y, heading = self.track.pose_at(progress_m)
+        self.state = CarState(
+            x_m=x - left_m * math.sin(heading),
+            y_m=y + left_m * math.cos(heading),
+            heading_rad=heading + turn_left_rad,
+        )
+        self.position = self._locate()
+        self.laps = LapCounter(self.track.length_m, self.position.progress_m)
+        self._steps = 0
+        self._active = Command(steering=0.0, speed=0.0)
+        self._latest = self._active
+        self._waiting: deque[tuple[int, Command]] = deque()  # step when due, command
+
+    @property
+    def time_s(self) -> float:
+        return self._steps * self._car.physics_step_s
+
+    @property
+    def heading_error_rad(self) -> float:
+        """Car heading minus road heading, from -pi to pi. Positive = turned left."""
+        difference = self.state.heading_rad - self.position.road_heading_rad
+        return (difference + math.pi) % (2 * math.pi) - math.pi
+
+    @property
+    def off_track(self) -> bool:
+        return abs(self.position.center_error_m) > self.track.road_width_m / 2
+
+    def read(self) -> Frame:
+        """Take a camera image at the current moment."""
+        s = self.state
+        image = self._camera.render(self.texture, s.x_m, s.y_m, s.heading_rad)
+        return Frame(image=image, t=self.time_s)
+
+    def apply(self, cmd: Command) -> None:
+        """Send a command. It takes effect after the configured delay."""
+        self._latest = cmd
+        self._waiting.append((self._steps + self._delay_steps, cmd))
+
+    def stop(self) -> None:
+        """Ask for zero speed and hold the steering, so the car does not swerve."""
+        self.apply(Command(steering=self._latest.steering, speed=0.0))
+
+    def advance(self, duration_s: float) -> None:
+        """Move the simulation forward."""
+        for _ in range(round(duration_s / self._car.physics_step_s)):
+            while self._waiting and self._waiting[0][0] <= self._steps:
+                self._active = self._waiting.popleft()[1]
+            self.state = step(self.state, self._active, self._car)
+            self._steps += 1
+        self.position = self._locate()
+        self.laps.update(self.position.progress_m)
+
+    def _locate(self) -> TrackPosition:
+        return self.track.locate(self.state.x_m, self.state.y_m)

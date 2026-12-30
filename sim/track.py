@@ -19,6 +19,7 @@ MAX_ATTEMPTS = 1_000
 class TrackPosition:
     progress_m: float  # distance along the centre line from its first point
     center_error_m: float  # signed distance to the centre line, positive = left of it
+    road_heading_rad: float  # direction of the road there, in world frame
 
 
 class Track:
@@ -46,6 +47,7 @@ class Track:
         return TrackPosition(
             progress_m=float(progress % self.length_m),
             center_error_m=float(np.copysign(distances[i], cross)),
+            road_heading_rad=float(np.arctan2(dy, dx)),
         )
 
     def pose_at(self, progress_m: float) -> tuple[float, float, float]:
