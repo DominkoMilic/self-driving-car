@@ -2,7 +2,7 @@
 
 The full brief is `PLAN.md`. Read it before writing code. Its section 2 rules always apply.
 
-**Current milestone:** M0 done. M1 (track and physics) waits for the owner's go-ahead.
+**Current milestone:** M1 done. M2 (camera) waits for the owner's go-ahead.
 
 ## Commands
 
@@ -21,6 +21,7 @@ Run scripts as modules from the repository root, e.g. `uv run python -m tools.pl
 - Report only measured results. Never lower a target, change an evaluation seed or edit
   a test to get a pass.
 - At the end of a milestone: update `docs/LOG.md` and the line above, then commit.
+- One branch per piece of work, named `feat/what-was-done`, merged into `main` in order.
 - Ask before pushing (the GitHub repository is public) and before adding a dependency.
 - No hardware code (`car/real.py`) until the owner starts M11.
 
