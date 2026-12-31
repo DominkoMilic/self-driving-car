@@ -273,7 +273,9 @@ are separate from the training tracks, which the loader checks.
 - The network before training and after every epoch is kept for the replay page (M7B).
 - These errors are for single images. They do not show that the network can drive (M7).
 
-## M7. Driving test (2026-12-31, waiting for the owner)
+## M7. Driving test (2026-12-31)
+
+The owner approved the video.
 
 **Built:** the camera policy (`car/policy.py`), the control step (`car/drive.py`) and the driving
 test (`ml/evaluate.py`), which saves results, paths and a video.

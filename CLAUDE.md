@@ -2,8 +2,7 @@
 
 The full brief is `PLAN.md`. Read it before writing code. Its section 2 rules always apply.
 
-**Current milestone:** M7 (driving test) passes its target and waits for the owner check of the
-video. M7A (evolution) is next. Still open from M6: training on `mps`, on the owner's Mac.
+**Current milestone:** M7A (evolution). M7 (driving test) is done and approved. Still open from M6: training on `mps`, on the owner's Mac.
 
 ## Commands
 
