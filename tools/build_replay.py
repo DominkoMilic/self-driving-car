@@ -1,6 +1,6 @@
-"""Build the replay page from saved training and evolution runs.
+"""Write the data of the replay page (web/) from saved training and evolution runs.
 
-Usage: uv run python -m tools.build_replay        then open runs/replay/index.html
+Usage: uv run python -m tools.build_replay
 
 The page only plays back what the Python simulator recorded. Drives that were not saved during
 training (the network after every training round, and the best car of every generation on the
@@ -8,13 +8,11 @@ same tracks) are driven here first.
 """
 
 import argparse
-import base64
 import csv
 import gzip
 import json
 import math
 import os
-import shutil
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import asdict
 from multiprocessing import get_context
@@ -33,14 +31,13 @@ from car.config import (
     load_config,
 )
 from car.policy import load_network_policy
-from ml.dataset import git_commit
 from ml.evaluate import Drive, drive, expert_policy
 from ml.evolve import LAPS, read_stats, score
 from sim.expert import Expert
 from sim.track import generate_track
 from sim.world import World
 
-WEB = Path(__file__).resolve().parent.parent / "web"
+OUTPUT = Path(__file__).resolve().parent.parent / "web" / "public" / "replay"
 # Validation tracks that neither learning nor the M7 driving test used.
 SHOWCASE = [(10_200, 1), (10_201, -1), (10_202, 1), (10_203, -1), (10_204, 1)]
 TRACK_POINTS = 300
@@ -101,7 +98,7 @@ class Steps:
 
 
 def unpack(steps: bytes, position: list[int]) -> np.ndarray:
-    """Columns x, y, heading, steering of one drive. web/app.js does the same."""
+    """Columns x, y, heading, steering of one drive. web/lib/replay.ts does the same."""
     first, count, *start = position
     columns = np.frombuffer(steps, dtype=np.int8).reshape(4, -1)
     table = columns[:, first : first + count].astype(int).T
@@ -177,7 +174,6 @@ def build(evolution: Path, training: Path, output: Path) -> None:
         errors = [round(float(row["val_mae"]), 4) for row in csv.DictReader(file)]
 
     data = {
-        "git_commit": git_commit(),
         "runs": [evolution.name, training.name],
         "period": 1 / car.control_rate_hz,
         "headingStep": HEADING_STEP_RAD,
@@ -212,21 +208,11 @@ def build(evolution: Path, training: Path, output: Path) -> None:
         },
     }
     output.mkdir(parents=True, exist_ok=True)
-    for name in ("index.html", "style.css", "app.js"):
-        shutil.copy(WEB / name, output / name)
-    text = (
-        "// Made by tools/build_replay.py. Gzip data as base64, so the page also opens from disk.\n"
-    )
-    text += (
-        f'const REPLAY_META = "{pack_text(json.dumps(data, separators=(",", ":")).encode())}";\n'
-    )
-    text += f'const REPLAY_STEPS = "{pack_text(builder.steps.tobytes())}";\n'
-    (output / "data.js").write_text(text, encoding="utf-8")
-    print(f"saved {output}/index.html, data {len(text) / 1e6:.1f} MB")
-
-
-def pack_text(content: bytes) -> str:
-    return base64.b64encode(gzip.compress(content, mtime=0)).decode("ascii")
+    meta = json.dumps(data, separators=(",", ":"))
+    steps = gzip.compress(builder.steps.tobytes(), mtime=0)
+    (output / "meta.json").write_text(meta, encoding="utf-8")
+    (output / "steps.bin").write_bytes(steps)
+    print(f"saved {output}, {(len(meta) + len(steps)) / 1e6:.1f} MB")
 
 
 def latest(runs_dir: Path, pattern: str) -> Path:
@@ -242,7 +228,7 @@ def main() -> None:
     )
     parser.add_argument("--evolution", type=Path, help="default: the latest evolution run")
     parser.add_argument("--training", type=Path, help="default: the latest training run")
-    parser.add_argument("--output", type=Path, default=Path("runs/replay"))
+    parser.add_argument("--output", type=Path, default=OUTPUT)
     args = parser.parse_args()
     build(
         args.evolution or latest(Path("runs"), "evolve-*/last.npz"),

@@ -1,0 +1,230 @@
+"use client";
+
+import { useEffect, useMemo, useReducer, type Dispatch } from "react";
+import {
+  bestIndex, buildScene, carsOf, entriesOf, initialState, reducer,
+  type Action, type Scene, type Selection, type Source, type View,
+} from "@/lib/player.ts";
+import type { Replay } from "@/lib/replay.ts";
+import { CameraView } from "./camera-view";
+import { EntryList } from "./entry-list";
+import { ScoreChart } from "./score-chart";
+import { TrackMap } from "./track-map";
+import { Transport } from "./transport";
+import { Band, Button, Choice, Facts, Note, Select } from "./ui";
+
+const SOURCES: { value: Source; label: string }[] = [
+  { value: "evolution", label: "Evolution" },
+  { value: "training", label: "Copying a good driver" },
+];
+const VIEWS: Record<Source, { value: View; label: string }[]> = {
+  evolution: [
+    { value: "all", label: "All cars" },
+    { value: "one", label: "One car" },
+    { value: "best", label: "Best of every generation" },
+  ],
+  training: [
+    { value: "one", label: "One round" },
+    { value: "best", label: "All rounds together" },
+  ],
+};
+/** Longest step of the playback, so that it does not jump after the tab was hidden. */
+const MAX_STEP_S = 0.1;
+
+export function Player({ replay }: { replay: Replay }) {
+  const [state, dispatch] = useReducer(reducer, replay, initialState);
+  const { selection, time, playing } = state;
+  const { source, view, gen, car, track } = selection;
+  const scene = useMemo(() => buildScene(replay, selection), [replay, selection]);
+  const unit = source === "evolution" ? "Generation" : "Round";
+
+  useEffect(() => {
+    if (!matchMedia("(prefers-reduced-motion: reduce)").matches) dispatch({ type: "play", playing: true });
+  }, []);
+
+  useEffect(() => {
+    if (!playing) return;
+    let last = performance.now();
+    let frame = requestAnimationFrame(function step(now) {
+      dispatch({ type: "tick", seconds: Math.min(Math.max(now - last, 0) / 1000, MAX_STEP_S) });
+      last = now;
+      frame = requestAnimationFrame(step);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [playing]);
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if ((event.target as Element).closest("input, select, button, summary")) return;
+      if (event.key === " ") {
+        event.preventDefault();
+        dispatch({ type: "play", playing: !playing });
+      }
+      if (event.key === "ArrowLeft") dispatch({ type: "go", gen: gen - 1 });
+      if (event.key === "ArrowRight") dispatch({ type: "go", gen: gen + 1 });
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [playing, gen]);
+
+  const openCar = (index: number) =>
+    dispatch({ type: "select", change: { view: "one", car: index }, keepTime: true });
+
+  return (
+    <>
+      <header className="bg-band text-on-band">
+        <Band>
+          <div className="flex flex-wrap items-center gap-x-6 gap-y-2.5">
+            <h1 className="flex-[1_1_300px] font-title text-4xl leading-none font-bold sm:text-5xl">
+              Cars learning to drive
+            </h1>
+            <Choice
+              label="Way of learning"
+              options={SOURCES}
+              value={source}
+              onBand
+              onChange={(value) => dispatch({ type: "select", change: { source: value } })}
+            />
+          </div>
+          <p className="mt-2.5 max-w-[75ch]">
+            {source === "evolution"
+              ? `${replay.meta.stats.length} generations of ${replay.meta.generations[0].cars.length} cars. Generation 0 has random networks, so nearly all of its cars leave the road and only a few get lucky. The best cars of each generation breed the next one. They only see through their camera.`
+              : "One network learns by copying the automatic driver from 20,000 camera images. After every round of training it drives by itself, using only its camera."}
+          </p>
+        </Band>
+      </header>
+      <main>
+        <Band>
+          <Choice
+            label="View"
+            options={VIEWS[source]}
+            value={view}
+            onChange={(value) => dispatch({ type: "select", change: { view: value } })}
+          />
+          <div className="mt-3.5 mb-8 grid grid-cols-1 gap-5 md:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)]">
+            <div className="min-w-0">
+              <TrackMap
+                replay={replay}
+                scene={scene}
+                time={time}
+                onCar={view === "all" ? openCar : undefined}
+              />
+              <Status replay={replay} scene={scene} time={time} view={view} />
+              <Transport state={state} duration={scene.duration} unit={unit} dispatch={dispatch} />
+            </div>
+            <aside className="flex min-w-0 flex-col gap-3.5">
+              {view !== "best" && <Picker replay={replay} selection={selection} unit={unit} dispatch={dispatch} />}
+              {view === "one" && (
+                <CameraView replay={replay} drive={carsOf(replay, source, gen)[car].drives[track]} time={time} />
+              )}
+              <Details replay={replay} selection={selection} dispatch={dispatch} />
+              <EntryList replay={replay} selection={selection} dispatch={dispatch} />
+            </aside>
+          </div>
+          <ScoreChart replay={replay} source={source} gen={gen} dispatch={dispatch} />
+          <Note>
+            Recorded runs: {replay.meta.runs.join(" and ")}. The page only plays back what the Python
+            simulator saved.
+          </Note>
+        </Band>
+      </main>
+    </>
+  );
+}
+
+function Status({ replay, scene, time, view }: { replay: Replay; scene: Scene; time: number; view: View }) {
+  const count = { driving: 0, finished: 0, crashed: 0 };
+  for (const { drive, ghost } of scene.items) {
+    if (ghost) continue;
+    if (time < replay.duration(drive) - 1e-6) count.driving++;
+    else if (drive.end === "finished") count.finished++;
+    else count.crashed++;
+  }
+  const one = count.driving ? "Driving" : count.finished ? "Finished the lap" : "Left the road";
+  const many = `${count.driving} driving, ${count.finished} finished the lap, ${count.crashed} left the road`;
+  return (
+    <p id="status" className="min-h-9 pt-2 font-medium">
+      {view === "one" ? one : many}
+    </p>
+  );
+}
+
+type PanelProps = { replay: Replay; selection: Selection; dispatch: Dispatch<Action> };
+
+function Picker({ replay, selection, unit, dispatch }: PanelProps & { unit: string }) {
+  const { source, gen } = selection;
+  const count = entriesOf(replay, source).length;
+  const go = (to: number) => dispatch({ type: "go", gen: to });
+  const name = unit.toLowerCase();
+  return (
+    <div className="flex items-center justify-between font-semibold">
+      <Button id="prev" className="w-12" aria-label={`Previous ${name}`} disabled={gen === 0} onClick={() => go(gen - 1)}>
+        &#8249;
+      </Button>
+      <Select id="gen" label={unit} value={gen} onChange={(e) => go(Number(e.target.value))}>
+        {[...Array(count).keys()].map((g) => (
+          <option key={g} value={g}>
+            {g}
+          </option>
+        ))}
+      </Select>
+      <Button id="next" className="w-12" aria-label={`Next ${name}`} disabled={gen === count - 1} onClick={() => go(gen + 1)}>
+        &#8250;
+      </Button>
+    </div>
+  );
+}
+
+function Details({ replay, selection, dispatch }: PanelProps) {
+  const { source, view, gen, track } = selection;
+  if (view === "best") {
+    const entries = entriesOf(replay, source);
+    const drives = selection.shown.map((g) => entries[g].drives[track]);
+    const finished = drives.filter((d) => d.end === "finished").length;
+    return <Facts facts={[["Shown", drives.length], ["Finish this lap", finished]]} />;
+  }
+  const cars = carsOf(replay, source, gen);
+  if (view === "all") {
+    const mean = cars.reduce((sum, c) => sum + c.score, 0) / cars.length;
+    const finished = cars.filter((c) => c.drives[track].end === "finished").length;
+    return (
+      <Facts
+        facts={[
+          ["Best score", cars[bestIndex(cars)].score.toFixed(0)],
+          ["Average score", mean.toFixed(0)],
+          ["Finish this lap", `${finished} of ${cars.length}`],
+        ]}
+      />
+    );
+  }
+  const { score, parents, drives } = cars[selection.car];
+  const drive = drives[track];
+  return (
+    <>
+      <Facts
+        facts={[
+          ["Score on this track", drive.score.toFixed(0)],
+          ["Average score", score.toFixed(0)],
+          ["Distance", `${Math.max(drive.distance, 0).toFixed(1)} m`],
+          ["From centre", `${(drive.center * 100).toFixed(1)} cm`],
+          ["Result", drive.end === "finished" ? "Finished" : "Left road"],
+        ]}
+      />
+      {source === "evolution" && (
+        <div id="family" className="flex flex-wrap items-center gap-2">
+          {parents.length === 0 && "First generation: random network, no parents"}
+          {parents.length === 1 && "Survived unchanged from"}
+          {parents.length === 2 && "Child of"}
+          {parents.map((parent, i) => (
+            <Button
+              key={i}
+              onClick={() => dispatch({ type: "select", change: { gen: gen - 1, car: parent } })}
+            >
+              car {parent}, generation {gen - 1}
+            </Button>
+          ))}
+        </div>
+      )}
+    </>
+  );
+}
