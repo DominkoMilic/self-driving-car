@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cars learning to drive</title>
+<meta name="claude:search" content="Replay viewer for simulated RC cars that learn to follow a track with a camera. Pick a generation and watch all its cars, follow one car with its camera view, or race the best car of every generation. Shows a grey track map with coloured cars, playback controls and a score chart. Also known as a neuroevolution or self-driving car simulation.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="band">
+  <h1>Cars learning to drive</h1>
+  <div class="seg" id="source" role="group" aria-label="Way of learning">
+    <button data-v="evolution" type="button">Evolution</button>
+    <button data-v="training" type="button">Copying a good driver</button>
+  </div>
+  <p id="intro"></p>
+</header>
+
+<main class="band" id="app" aria-busy="true">
+  <div class="seg views" id="view" role="group" aria-label="View">
+    <button data-v="all" type="button">All cars</button>
+    <button data-v="one" type="button">One car</button>
+    <button data-v="best" type="button">Best of every generation</button>
+  </div>
+
+  <div class="stage">
+    <div>
+    <figure class="map">
+      <canvas id="map" role="img" aria-label="Track seen from above with the cars"></canvas>
+      <figcaption id="status">Loading the recorded drives</figcaption>
+    </figure>
+  <div class="transport">
+    <button id="play" class="main" type="button">Play</button>
+    <button id="restart" type="button">Restart</button>
+    <input id="time" type="range" min="0" max="1000" value="0" aria-label="Time">
+    <output id="clock" for="time">0.0 s</output>
+    <label>Track <select id="track"></select></label>
+    <label>Speed <select id="speed">
+      <option value="0.5">0.5x</option><option value="1" selected>1x</option>
+      <option value="2">2x</option><option value="4">4x</option><option value="8">8x</option>
+    </select></label>
+    <label class="check"><input id="ghost" type="checkbox"> Automatic driver</label>
+    <label class="check" id="autoBox"><input id="auto" type="checkbox"> Go to next generation by itself</label>
+  </div>
+    </div>
+
+    <aside>
+      <div class="picker" id="picker">
+        <button id="prev" type="button" aria-label="Previous generation">&#8249;</button>
+        <label><span id="genName">Generation</span> <select id="gen"></select></label>
+        <button id="next" type="button" aria-label="Next generation">&#8250;</button>
+      </div>
+      <div id="cameraBox">
+        <canvas id="camera" width="640" height="480" role="img" aria-label="What the car's camera sees"></canvas>
+        <p class="small">Camera view, redrawn from the recorded position. The network only sees the part inside the frame.</p>
+      </div>
+      <dl id="facts"></dl>
+      <div id="family"></div>
+      <div id="listBox">
+        <h2 id="listTitle"></h2>
+        <div id="listTools"></div>
+        <div id="list"></div>
+      </div>
+    </aside>
+  </div>
+
+  <section>
+    <h2 id="chartTitle"></h2>
+    <p id="chartNote" class="small"></p>
+    <div id="legend"></div>
+    <div id="chart"></div>
+    <details>
+      <summary>Show the numbers as a table</summary>
+      <div class="scroll"><table id="table"></table></div>
+    </details>
+  </section>
+  <p class="small" id="origin"></p>
+</main>
+<script src="data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
