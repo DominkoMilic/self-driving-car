@@ -360,3 +360,34 @@ compares the two complete approaches, not only the two ways of learning.
 - One evolution with one random seed was run. Another seed may give a different result.
 - Rows that `preprocess` removes are no longer rendered in evolution and in the driving test,
   which halves the time per image. A test shows that the network input is identical.
+
+## M7B. Replay web page (2026-12-31)
+
+**Built:** `web/` (plain HTML, CSS and JavaScript) and `tools/build_replay.py`, which packs the
+saved runs into one data file. The page plays back recorded drives and simulates nothing.
+
+**Measured** (runs `evolve-20261231-211223` and `train-20261231-184135`, Chromium)
+
+| Check | Result |
+|---|---|
+| Plays evolution generations and training rounds | yes |
+| Shown position against the saved position, 112,580 steps of generations 0, 1, 30 and 59 | largest difference 0.7 mm |
+| Shown heading against the saved heading | largest difference 0.001 rad |
+| Script errors while using every view and control | none |
+| Data size | 7.3 MB |
+| Owner check: improvement between generations is visible | **open** |
+
+The browser check was a one-time script. The packing of the paths is covered by
+`tests/test_build_replay.py`.
+
+**What failed and why**
+- The best car of generation 0 looked as good as later ones, because it finishes the first shared
+  track. It crashes on the other four. The lists now show the average score and the number of
+  tracks finished, instead of the result on one track.
+
+**Decisions**
+- The best car of every generation and the network after every training round were not recorded on
+  common tracks. The builder drives them on validation tracks 10,200 to 10,204, one lap each. The
+  driving tests do not use these tracks.
+- The camera view is redrawn in the browser from the recorded position, because saving the images
+  would take gigabytes. At four compared positions it matched the simulator's camera by eye.

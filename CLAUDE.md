@@ -2,7 +2,7 @@
 
 The full brief is `PLAN.md`. Read it before writing code. Its section 2 rules always apply.
 
-**Current milestone:** M7B (replay web page). M7A (evolution) is done and passes its target.
+**Current milestone:** M7B (replay web page) is built and waits for the owner check. Next: M8.
 Still open from M6: training on `mps`, on the owner's Mac.
 
 ## Commands
@@ -20,6 +20,7 @@ uv run python -m tools.inspect_data data/train                  # writes runs/in
 uv run python -m ml.train                                       # writes runs/train-<time>/
 uv run python -m ml.evaluate runs/train-<time>/best.pt          # writes runs/eval-<time>/
 uv run python -m ml.evolve                                      # writes runs/evolve-<time>/
+uv run python -m tools.build_replay                             # writes runs/replay/index.html
 ```
 
 Run scripts as modules from the repository root, e.g. `uv run python -m tools.play`.

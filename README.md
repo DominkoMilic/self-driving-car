@@ -64,3 +64,13 @@ uv run python -m ml.evolve
 A second way to learn, without an expert to copy: 48 cars with random networks drive, and the
 best ones breed the next generation. `--resume` continues, also after raising `generations` in
 `configs/evolve.yaml`.
+
+## Replay page
+
+```bash
+uv run python -m tools.build_replay
+```
+
+Then open `runs/replay/index.html` in a browser; no server is needed. It plays back the latest
+evolution run and the latest training run: all cars of a generation, one car with its camera
+view, or the best car of every generation together.
