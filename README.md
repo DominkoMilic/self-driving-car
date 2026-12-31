@@ -67,10 +67,18 @@ best ones breed the next generation. `--resume` continues, also after raising `g
 
 ## Replay page
 
+`web/` is a Next.js app that plays back the recorded drives: all cars of a generation, one car
+with its camera view, or the best car of every generation together.
+
 ```bash
-uv run python -m tools.build_replay
+cd web
+npm ci
+npm run dev        # http://localhost:3000
 ```
 
-Then open `runs/replay/index.html` in a browser; no server is needed. It plays back the latest
-evolution run and the latest training run: all cars of a generation, one car with its camera
-view, or the best car of every generation together.
+The drives are in `web/public/replay/`. To replace them with your latest evolution and training
+runs, run `uv run python -m tools.build_replay` in the repository root and commit the result.
+
+**Deploy to Vercel:** import this repository at vercel.com/new, set **Root Directory** to `web`
+and press Deploy. Everything else is detected, and no environment variables are needed. Vercel
+then deploys every push to `main`.

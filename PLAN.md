@@ -37,6 +37,7 @@ Stop and ask the owner to look at the result where a milestone says **Owner chec
 - Python 3.12, managed with `uv`, with a committed lock file
 - Runtime: `numpy`, `scipy`, `opencv-python-headless`, `pygame`, `pyyaml`, `torch`, `onnx`, `onnxruntime`, `matplotlib`
 - Development: `pytest`, `ruff`
+- Replay page only (`web/`): Node.js 22, `next`, `react`, `typescript`, `tailwindcss`, `eslint`
 - Use `opencv-python-headless`, not `opencv-python`. All windows and keyboard input go through `pygame`, which avoids two libraries both bundling SDL on macOS.
 - Device selection order: `cuda`, `mps`, `cpu`. Every script takes `--device` to override it.
 - The simulator must run without a window, so it works in tests and on a cluster.
@@ -80,7 +81,7 @@ rc-car/
 │   ├── play.py            # drive with the keyboard
 │   ├── generate.py        # automatic data generation
 │   └── inspect_data.py    # contact sheets and histograms
-├── web/                   # replay page (M7B)
+├── web/                   # replay page (M7B), a Next.js app
 ├── jobs/train.pbs
 ├── docs/LOG.md
 └── tests/
@@ -311,7 +312,7 @@ Added by the owner. A page that shows how the cars improve.
 - A chart shows the best and average score per generation. Clicking a point opens that generation.
 - For a fair comparison, view 3 uses tracks that every generation's best car drives, separate from the changing tracks used for scoring.
 - Two sources: evolution generations (M7A), and the network saved after each training round (M6).
-- Plain HTML, CSS and JavaScript, without a framework or a server-side program.
+- Changed by the owner: Next.js, React, TypeScript and Tailwind, hosted on Vercel. All pages are static; there is no server-side program. The packed drives in `web/public/replay/` are committed, because Vercel cannot run the simulator.
 
 **Accept when:** the page plays recorded runs from both sources, the positions shown match the saved data, and **Owner check:** the owner can see the improvement between generations.
 
