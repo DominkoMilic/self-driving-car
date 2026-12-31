@@ -338,6 +338,9 @@ The automatic driver scores about 95 on the same tracks; 100 is the maximum.
 | Largest centre error | 0.2472 m | 0.2500 m | 0.0495 m | 0.0482 m |
 | Steering change per step | 0.0400 | 0.0855 | 0.0114 | 0.0112 |
 
+All 4 failed runs were on two tracks (10,100 and 10,101), which failed in both directions, so the
+evolved car has trouble with certain track shapes rather than failing at random.
+
 Copying the expert gives the better driver: it finishes every track and steers more than 3
 times as smoothly. Evolution reaches the target without being shown a correct answer, with a
 network about 250 times smaller. The two networks differ in size and in input detail, so this
