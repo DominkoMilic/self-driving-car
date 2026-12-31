@@ -250,6 +250,9 @@
   function buildScene() {
     const cars = carsOf(state.gen);
     state.car = Math.min(state.car, cars.length - 1);
+    // The shared tracks are more than the tracks of one generation
+    const count = (state.view === "best" ? showcase()[0] : cars[0]).drives.length;
+    state.track = Math.min(state.track, count - 1);
     let items, expert;
     if (state.view === "best") {
       items = [...state.shown].sort((a, b) => a - b).map((gen) => ({
