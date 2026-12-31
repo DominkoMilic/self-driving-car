@@ -1,0 +1,18 @@
+# Evolution experiment (M7A)
+seed: 0
+population: 48
+generations: 60
+tracks_per_generation: 3
+elites: 4                     # best cars, copied unchanged
+parents: 12                   # cars that may have children
+initial_std: 0.1              # spread of the random weights in generation 0
+mutation_std: 0.1             # random change added to every weight of a child
+mutation_decay: 0.97          # mutation shrinks by this factor per generation
+
+# Score of one run, 100 at most: percent of the lap driven, times a quality factor that is
+# lowered by the two losses, minus the punishments. The losses must add up to less than 1:
+# then driving further is always worth more, and crashing early never pays off.
+center_loss: 0.3              # lost completely when always at the road edge
+jerk_loss: 0.5                # lost completely when swinging from full left to full right
+off_track_punishment: 10.0
+backward_punishment: 100.0    # per lap driven backwards

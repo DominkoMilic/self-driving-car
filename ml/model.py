@@ -1,4 +1,6 @@
-"""PilotNet: a small convolutional network that turns one camera image into steering."""
+"""Networks that turn one camera image into steering."""
+
+from pathlib import Path
 
 import torch
 from torch import nn
@@ -37,6 +39,34 @@ class PilotNet(nn.Module):
 
     def forward(self, images: torch.Tensor) -> torch.Tensor:
         return self.layers(images.float() / 127.5 - 1.0).squeeze(1)
+
+
+class TinyNet(nn.Module):
+    """A very small network for evolution, with the same input and output as PilotNet.
+
+    The image is reduced to 6 x 20 grey values. What remains is where the lines are, which is
+    what steering needs. 977 weights instead of 252,219.
+    """
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.reduce = nn.AvgPool2d((11, 10))
+        self.hidden = nn.Linear(6 * 20, 8)
+        self.output = nn.Linear(8, 1)
+
+    def forward(self, images: torch.Tensor) -> torch.Tensor:
+        grey = self.reduce(images.float().mean(1, keepdim=True) / 255.0).flatten(1)
+        # Compare with the average brightness, and scale so that lines are about 1.
+        contrast = 5.0 * (grey - grey.mean(1, keepdim=True))
+        return torch.tanh(self.output(torch.tanh(self.hidden(contrast)))).squeeze(1)
+
+
+def load_model(path: Path) -> nn.Module:
+    """Build the network that a weights file belongs to."""
+    weights = torch.load(path, map_location="cpu", weights_only=True)
+    model = TinyNet() if "hidden.weight" in weights else PilotNet()
+    model.load_state_dict(weights)
+    return model
 
 
 def select_device(name: str | None = None) -> torch.device:

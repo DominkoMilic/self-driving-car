@@ -55,6 +55,7 @@ class Drive:
     end: str  # "finished", "off track" or "time limit"
     laps: int
     distance_m: float  # net distance along the track
+    backward_m: float  # total distance driven the wrong way
     track_length_m: float
     x: list[float]
     y: list[float]
@@ -97,6 +98,7 @@ def drive(world: World, policy: Policy, seed: int, direction: int, laps: int = L
         end,
         world.laps.laps,
         round(world.laps.distance_m, 3),
+        round(world.laps.backward_m, 3),
         round(world.track.length_m, 3),
         *columns,
     )
@@ -109,7 +111,7 @@ def drive_track(seed: int, policy_name: str, device: str) -> list[Drive]:
     camera = load_config(CameraConfig, CONFIG_DIR / "camera.yaml")
     track_config = load_config(TrackConfig, CONFIG_DIR / "track.yaml")
     track = generate_track(seed, track_config)
-    world = World(track, car, camera, track_config)
+    world = World(track, car, camera, track_config, network_rows_only=True)
     drives = []
     for direction in (1, -1):
         if policy_name == EXPERT:

@@ -23,12 +23,18 @@ class FloorCamera:
     then only moves those points to the car's pose.
     """
 
-    def __init__(self, camera: CameraConfig, track: TrackConfig) -> None:
+    def __init__(
+        self, camera: CameraConfig, track: TrackConfig, *, network_rows_only: bool = False
+    ) -> None:
+        """`network_rows_only` leaves the rows black that `preprocess` removes anyway."""
         self._camera = camera
         self._track = track
-        counts = samples_per_row(camera)
+        self._rows = slice(0, camera.image_height_px)
+        if network_rows_only:
+            self._rows = slice(camera.crop_top_row, camera.crop_end_row)
+        counts = samples_per_row(camera)[self._rows]
         first_samples = np.cumsum(counts) - counts
-        rows = [r - 0.5 + (np.arange(n) + 0.5) / n for r, n in enumerate(counts)]
+        rows = [r - 0.5 + (np.arange(n) + 0.5) / n for r, n in enumerate(counts, self._rows.start)]
         self._floor_points, self._above_horizon = floor_points(camera, np.concatenate(rows))
         self._first_samples = first_samples
         self._counts = counts[:, None, None]
@@ -48,7 +54,10 @@ class FloorCamera:
         )
         samples[self._above_horizon] = self._camera.background_rgb
         totals = np.add.reduceat(samples, self._first_samples, axis=0, dtype=np.uint16)
-        return (totals // self._counts).astype(np.uint8)
+        size = (self._camera.image_height_px, self._camera.image_width_px, 3)
+        image = np.zeros(size, dtype=np.uint8)
+        image[self._rows] = totals // self._counts
+        return image
 
 
 def focal_length_px(camera: CameraConfig) -> float:

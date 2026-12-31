@@ -42,6 +42,7 @@ def example(seed: int, direction: int, end: str = "finished", error: float = 0.1
         end,
         2,
         30.0,
+        0.0,
         15.0,
         values,
         values,

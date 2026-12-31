@@ -7,6 +7,7 @@ from car.config import (
     CONFIG_DIR,
     CameraConfig,
     CarConfig,
+    EvolveConfig,
     RandomizeConfig,
     TrackConfig,
     TrainConfig,
@@ -22,6 +23,7 @@ from car.config import (
         (TrackConfig, "track.yaml"),
         (RandomizeConfig, "randomize.yaml"),
         (TrainConfig, "train.yaml"),
+        (EvolveConfig, "evolve.yaml"),
     ],
 )
 def test_every_config_file_loads(config_type: type, filename: str) -> None:
