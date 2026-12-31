@@ -16,12 +16,18 @@ class World:
     """Time moves only when `advance` is called, so a run never depends on computer speed."""
 
     def __init__(
-        self, track: Track, car: CarConfig, camera: CameraConfig, track_config: TrackConfig
+        self,
+        track: Track,
+        car: CarConfig,
+        camera: CameraConfig,
+        track_config: TrackConfig,
+        *,
+        network_rows_only: bool = False,
     ) -> None:
         self.track = track
         self.texture = draw_track(track, track_config)
         self._car = car
-        self._camera = FloorCamera(camera, track_config)
+        self._camera = FloorCamera(camera, track_config, network_rows_only=network_rows_only)
         self._delay_steps = round(car.command_delay_s / car.physics_step_s)
         self.reset()
 

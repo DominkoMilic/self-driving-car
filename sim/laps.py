@@ -15,6 +15,7 @@ class LapCounter:
             raise ValueError(f"direction must be 1 or -1, not {direction}")
         self.laps = 0
         self.distance_m = 0.0  # net distance along the track, negative = backwards
+        self.backward_m = 0.0  # total distance driven the wrong way
         self._track_length_m = track_length_m
         self._last_progress_m = start_progress_m
         self._direction = direction
@@ -23,7 +24,9 @@ class LapCounter:
         """Record the current progress and return the number of completed laps."""
         half = self._track_length_m / 2
         moved = (progress_m - self._last_progress_m + half) % self._track_length_m - half
-        self.distance_m += moved * self._direction
+        forward = moved * self._direction
+        self.distance_m += forward
+        self.backward_m += max(-forward, 0.0)
         self._last_progress_m = progress_m
         self.laps = max(self.laps, int(self.distance_m // self._track_length_m))
         return self.laps

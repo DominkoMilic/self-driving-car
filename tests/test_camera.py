@@ -5,6 +5,7 @@ import numpy as np
 import pytest
 
 from car.config import CONFIG_DIR, CameraConfig, TrackConfig, load_config
+from car.preprocess import preprocess
 from sim.camera import FloorCamera, floor_points
 from sim.texture import draw_track, world_to_texture
 from sim.track import generate_track
@@ -109,3 +110,11 @@ def test_distant_solid_line_has_no_holes(distance: float) -> None:
     texture[:, column - 5 : column + 5] = 255  # a 0.05 m line straight across the view
     image = FloorCamera(CAMERA, TRACK).render(texture, 0.0, 0.0, 0.05)
     assert np.all(image[72:, 20:300].max(axis=0) > np.array(TRACK.floor_rgb) + 10)
+
+
+def test_network_rows_only_gives_the_network_the_same_image() -> None:
+    texture = draw_track(generate_track(0, TRACK), TRACK)
+    full = FloorCamera(CAMERA, TRACK).render(texture, 2.4, -0.5, 1.4)
+    fast = FloorCamera(CAMERA, TRACK, network_rows_only=True).render(texture, 2.4, -0.5, 1.4)
+    assert np.array_equal(preprocess(fast, CAMERA), preprocess(full, CAMERA))
+    assert not np.any(fast[: CAMERA.crop_top_row])

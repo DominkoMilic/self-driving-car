@@ -9,7 +9,7 @@ import torch
 from car.config import CameraConfig, CarConfig
 from car.interfaces import Command, Frame
 from car.preprocess import preprocess
-from ml.model import PilotNet
+from ml.model import load_model
 
 Policy = Callable[[Frame], Command]
 
@@ -46,6 +46,4 @@ class NetworkPolicy:
 def load_network_policy(
     weights: Path, camera: CameraConfig, car: CarConfig, device: torch.device
 ) -> NetworkPolicy:
-    model = PilotNet()
-    model.load_state_dict(torch.load(weights, map_location="cpu", weights_only=True))
-    return NetworkPolicy(model, camera, car, device)
+    return NetworkPolicy(load_model(weights), camera, car, device)

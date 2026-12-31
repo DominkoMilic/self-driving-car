@@ -86,6 +86,23 @@ class TrainConfig:
     patience: int
 
 
+@dataclass(frozen=True)
+class EvolveConfig:
+    seed: int
+    population: int
+    generations: int
+    tracks_per_generation: int
+    elites: int
+    parents: int
+    initial_std: float
+    mutation_std: float
+    mutation_decay: float
+    center_loss: float
+    jerk_loss: float
+    off_track_punishment: float
+    backward_punishment: float
+
+
 def load_config[T](config_type: type[T], path: Path) -> T:
     """Read a YAML file into `config_type`, converting degrees to radians."""
     raw = yaml.safe_load(path.read_text(encoding="utf-8"))
