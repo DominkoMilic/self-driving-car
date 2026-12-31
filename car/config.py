@@ -72,6 +72,19 @@ class RandomizeConfig:
     camera_pitch_offset_rad: Range
     camera_fov_scale: Range
     extra_command_delay_s: Range
+    steer_lag_scale: Range
+    steer_offset_rad: Range
+    floor_level: Range
+    line_level: Range
+    background_level: Range
+    tint: Range
+    brightness: Range
+    contrast: Range
+    blur_px: Range
+    noise: Range
+    shadow_count: tuple[int, int]
+    shadow_width_m: Range
+    shadow_strength: Range
 
 
 @dataclass(frozen=True)

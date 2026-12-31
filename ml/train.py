@@ -16,6 +16,7 @@ import csv
 import json
 import os
 import time
+from collections.abc import Sequence
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
@@ -42,8 +43,9 @@ class Data:
     labels: torch.Tensor  # float32, N
 
 
-def load_data(dataset: Path, split: str, camera: CameraConfig) -> Data:
-    images, labels = load_samples(dataset, split, camera)
+def load_data(dataset: Path, split: str, camera: CameraConfig, extra: Sequence[Path] = ()) -> Data:
+    parts = [load_samples(folder, split, camera) for folder in (dataset, *extra)]
+    images, labels = (np.concatenate(arrays) for arrays in zip(*parts, strict=True))
     return Data(torch.from_numpy(images), torch.from_numpy(labels))
 
 
@@ -244,6 +246,8 @@ def main() -> None:
     )
     parser.add_argument("--config", type=Path, default=CONFIG_DIR / "train.yaml")
     parser.add_argument("--data", type=Path, default=Path("data"), help="holds train/ and val/")
+    parser.add_argument("--extra", type=Path, nargs="*", default=[], help="more training folders")
+    parser.add_argument("--run-dir", type=Path, help="default: a new folder in --runs-dir")
     parser.add_argument("--runs-dir", type=Path, default=Path("runs"))
     parser.add_argument("--device", help="cuda, mps or cpu; default: the first one available")
     parser.add_argument(
@@ -257,10 +261,10 @@ def main() -> None:
     camera = load_config(CameraConfig, CONFIG_DIR / "camera.yaml")
     device = select_device(args.device)
     unfinished = latest_unfinished_run(args.runs_dir) if args.resume else None
-    run_dir = unfinished or args.runs_dir / time.strftime("train-%Y%m%d-%H%M%S")
+    run_dir = unfinished or args.run_dir or args.runs_dir / time.strftime("train-%Y%m%d-%H%M%S")
     print(f"{'resuming' if unfinished else 'starting'} {run_dir} on {device}")
 
-    train_data = load_data(args.data / "train", "train", camera)
+    train_data = load_data(args.data / "train", "train", camera, args.extra)
     val_data = load_data(args.data / "val", "val", camera)
     history = train(config, train_data, val_data, run_dir, device, resume=unfinished is not None)
 

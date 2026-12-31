@@ -3,11 +3,14 @@
 import math
 from collections import deque
 
+import numpy as np
+
 from car.config import CameraConfig, CarConfig, TrackConfig
 from car.interfaces import Command, Frame
 from sim.camera import FloorCamera
 from sim.laps import LapCounter
 from sim.physics import CarState, step
+from sim.randomize import BLUR_MARGIN_PX, Conditions, Effects, ImageEffects, draw_shadows
 from sim.texture import draw_track
 from sim.track import Track, TrackPosition
 
@@ -23,11 +26,25 @@ class World:
         track_config: TrackConfig,
         *,
         network_rows_only: bool = False,
+        effects: Effects | None = None,
     ) -> None:
         self.track = track
+        self.conditions = Conditions(car, camera, track_config, effects or Effects())
         self.texture = draw_track(track, track_config)
+        self._image_effects = None
+        self._steering_offset = 0.0
+        if effects is not None:
+            draw_shadows(self.texture, effects.shadows, track_config)
+            size = (camera.image_height_px, camera.image_width_px)
+            self._image_effects = ImageEffects(effects, *size)
+            self._steering_offset = effects.steering_offset
         self._car = car
-        self._camera = FloorCamera(camera, track_config, network_rows_only=network_rows_only)
+        self._camera = FloorCamera(
+            camera,
+            track_config,
+            network_rows_only=network_rows_only,
+            margin_px=0 if effects is None else BLUR_MARGIN_PX,
+        )
         self._delay_steps = round(car.command_delay_s / car.physics_step_s)
         self.reset()
 
@@ -85,8 +102,12 @@ class World:
     def read(self) -> Frame:
         """Take a camera image at the current moment."""
         s = self.state
-        image = self._camera.render(self.texture, s.x_m, s.y_m, s.heading_rad)
-        return Frame(image=image, t=self.time_s)
+        return Frame(image=self.view(s.x_m, s.y_m, s.heading_rad), t=self.time_s)
+
+    def view(self, x: float, y: float, heading: float) -> np.ndarray:
+        """The camera image from any place, as RGB."""
+        image = self._camera.render(self.texture, x, y, heading)
+        return image if self._image_effects is None else self._image_effects.apply(image)
 
     def apply(self, cmd: Command) -> None:
         """Send a command. It takes effect after the configured delay."""
@@ -102,7 +123,8 @@ class World:
         for _ in range(round(duration_s / self._car.physics_step_s)):
             while self._waiting and self._waiting[0][0] <= self._steps:
                 self._active = self._waiting.popleft()[1]
-            self.state = step(self.state, self._active, self._car)
+            turned = Command(self._active.steering + self._steering_offset, self._active.speed)
+            self.state = step(self.state, turned, self._car)
             self._steps += 1
         self.position = self._locate()
         self.laps.update(self.position.progress_m)

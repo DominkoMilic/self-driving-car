@@ -24,14 +24,24 @@ class FloorCamera:
     """
 
     def __init__(
-        self, camera: CameraConfig, track: TrackConfig, *, network_rows_only: bool = False
+        self,
+        camera: CameraConfig,
+        track: TrackConfig,
+        *,
+        network_rows_only: bool = False,
+        margin_px: int = 0,
     ) -> None:
-        """`network_rows_only` leaves the rows black that `preprocess` removes anyway."""
+        """`network_rows_only` leaves the rows black that `preprocess` removes anyway.
+
+        `margin_px` keeps some rows around them, for effects that mix neighbouring rows.
+        """
         self._camera = camera
         self._track = track
         self._rows = slice(0, camera.image_height_px)
         if network_rows_only:
-            self._rows = slice(camera.crop_top_row, camera.crop_end_row)
+            first = max(camera.crop_top_row - margin_px, 0)
+            end = min(camera.crop_end_row + margin_px, camera.image_height_px)
+            self._rows = slice(first, end)
         counts = samples_per_row(camera)[self._rows]
         first_samples = np.cumsum(counts) - counts
         rows = [r - 0.5 + (np.arange(n) + 0.5) / n for r, n in enumerate(counts, self._rows.start)]
