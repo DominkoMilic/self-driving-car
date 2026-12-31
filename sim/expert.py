@@ -10,6 +10,7 @@ from dataclasses import dataclass
 
 from car.config import CarConfig
 from car.interfaces import Command
+from car.policy import speed_for_steering
 from sim.physics import CarState
 from sim.track import Track, TrackPosition
 
@@ -18,11 +19,6 @@ LOOKAHEAD_BASE_M = 0.3
 LOOKAHEAD_PER_MPS = 0.3
 MIN_LOOKAHEAD_M = 0.35
 MAX_LOOKAHEAD_M = 0.9
-
-# Slow down in bends. Both values are from PLAN.md and are absolute, not fractions
-# of the configured top speed; the result is clamped to `max_speed_mps` anyway.
-SPEED_BASE_MPS = 1.2
-SPEED_DROP_MPS = 0.6
 
 
 def lookahead_m(speed_mps: float) -> float:
@@ -59,5 +55,4 @@ class Expert:
         angle = math.atan2(2 * self.car.wheelbase_m * math.sin(alpha), reach)
 
         steering = min(max(angle / self.car.max_steer_rad, -1.0), 1.0)
-        speed = min(SPEED_BASE_MPS - SPEED_DROP_MPS * abs(steering), self.car.max_speed_mps)
-        return Command(steering=steering, speed=max(speed, 0.0))
+        return Command(steering, speed_for_steering(steering, self.car.max_speed_mps))
