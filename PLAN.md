@@ -13,7 +13,7 @@ Build a small RC car that drives a taped track by itself using one camera and a 
 ### Not in scope for now
 
 - Donkeycar, ROS 2, Unity, Godot or any 3D engine
-- Lidar, mapping, reinforcement learning
+- Lidar, mapping, reinforcement learning (except the evolution experiment in M7A, added by the owner on 2026-12-31)
 - Stop sign or object detection (possible later, trained on real photos)
 - Predicting throttle with the network. Version 1 predicts steering only.
 
@@ -74,11 +74,13 @@ rc-car/
 │   ├── model.py
 │   ├── train.py
 │   ├── evaluate.py        # closed-loop driving test
+│   ├── evolve.py          # evolution experiment (M7A)
 │   └── export.py
 ├── tools/
 │   ├── play.py            # drive with the keyboard
 │   ├── generate.py        # automatic data generation
 │   └── inspect_data.py    # contact sheets and histograms
+├── web/                   # replay page (M7B)
 ├── jobs/train.pbs
 ├── docs/LOG.md
 └── tests/
@@ -265,6 +267,7 @@ PilotNet: five convolutions (24, 36, 48 filters of 5x5 with stride 2, then 64 an
 - Loss: Huber on steering. Optimiser: AdamW, learning rate 1e-3, batch 128, early stopping.
 - Mirror images with 50% chance and negate the steering label.
 - Fix random seeds. Save config, git commit, curves and best checkpoint in `runs/<run_id>/`.
+- Also save the network before training and after every epoch, for the replay page (M7B).
 - Support `--resume`, because cluster jobs have time limits.
 - Also report two simple baselines: always steer 0, and always steer the mean.
 
@@ -279,6 +282,38 @@ Use validation seeds while developing. Run the final test seeds only when a mode
 **Accept when:** the network finishes 2 laps on at least 16 of 20 validation tracks, with no randomisation.
 
 **Owner check:** this is the moment to show the video to the professor.
+
+### M7A. Evolution experiment
+
+Added by the owner. A second way to learn, without copying the expert: a population of cars drives, the best ones are kept, and changed copies of them form the next generation.
+
+- **Camera only.** The network sees the same `car/preprocess.py` image as M6, reduced further, never the car's true position. Otherwise the result could not move to the real car.
+- **Small network**, because evolution becomes slow with the 252,219 parameters of PilotNet. It predicts steering only. Speed follows the same rule as in M7.
+- **Score.** Reward: distance driven forwards along the track. Punishment: leaving the road (which also ends the run), driving backwards, distance from the centre and jerky steering. All weights live in a config file.
+- **Next generation.** Keep the best few unchanged. Make the rest by mixing two good parents and adding small random changes.
+- Every car in a generation drives the same tracks. The tracks change between generations, so the cars cannot memorise one. Use training seeds only.
+- Fix random seeds, support `--resume`, and save the best network, the score statistics and the path of every car in every generation.
+- Check the driving by eye as well as the score: evolution finds loopholes in a badly designed score.
+
+**Accept when:** the best car of the last generation finishes 2 laps on at least 16 of 20 validation tracks (the M7 target), and a table compares it with the M6 network on the same tracks. If the target is missed, report the numbers.
+
+### M7B. Replay web page
+
+Added by the owner. A page that shows how the cars improve.
+
+- The Python simulator drives and saves the paths. The page only plays them back, so it shows measured results and there is no second simulator.
+- Top-down track with the cars drawn at their recorded positions, and the expert as an optional ghost car.
+- Views the owner can switch between:
+  1. **One generation:** pick any generation and see all of its cars at once.
+  2. **One car:** pick a single car of that generation and see only that one, with its camera view, score and the reason its run ended.
+  3. **Best of every generation:** the best car of each generation on the same track at the same time, one colour per generation, with a legend to show or hide each one.
+- Controls: previous and next generation, track, play, pause, restart, time slider and speed. Optionally move on to the next generation by itself.
+- A chart shows the best and average score per generation. Clicking a point opens that generation.
+- For a fair comparison, view 3 uses tracks that every generation's best car drives, separate from the changing tracks used for scoring.
+- Two sources: evolution generations (M7A), and the network saved after each training round (M6).
+- Plain HTML, CSS and JavaScript, without a framework or a server-side program.
+
+**Accept when:** the page plays recorded runs from both sources, the positions shown match the saved data, and **Owner check:** the owner can see the improvement between generations.
 
 ### M8. Make it robust
 
@@ -353,6 +388,7 @@ Order of work:
 | Car weaves | Check delay, speed and label timing |
 | Training and driving see different images | Both must use `car/preprocess.py`; add a test |
 | Works in the simulator, fails in reality | More randomisation, measured parameters, some real data |
+| Evolution finds a loophole in the score | Watch the replays, and judge by the M7 driving test instead of the score |
 | Simulator grows forever | Freeze its features after M9 |
 
 ## 9. README for the finished project

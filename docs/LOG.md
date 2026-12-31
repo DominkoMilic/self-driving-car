@@ -220,3 +220,9 @@ by 180 degrees. M4 was not affected, because it only used the size of the centre
 - Every run starts from standstill, so a small share of frames is slow.
 - `--split test` does not exist, so the final test tracks cannot end up in the data.
 - The data is not in git. The same command and code recreate it.
+
+## Plan change (2026-12-31)
+
+The owner added two milestones between M7 and M8: an evolution experiment (M7A) and a replay
+web page (M7B). M6 also saves the network after every epoch, so the page can show progress.
+Moving to the real car still waits for the owner's decision (rule 8).
