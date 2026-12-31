@@ -80,6 +80,10 @@ class TrainConfig:
     learning_rate: float
     batch_size: int
     mirror_probability: float
+    weight_decay: float
+    huber_delta: float
+    max_epochs: int
+    patience: int
 
 
 def load_config[T](config_type: type[T], path: Path) -> T:

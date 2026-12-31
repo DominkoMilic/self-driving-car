@@ -6,6 +6,7 @@ Units in log.csv are seconds, m/s, metres and radians. Steering is -1 (right) to
 import csv
 import json
 import subprocess
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, fields
 from pathlib import Path
 from types import TracebackType
@@ -13,6 +14,9 @@ from typing import Any, Self
 
 import cv2
 import numpy as np
+
+from car.config import CameraConfig
+from car.preprocess import preprocess
 
 JPEG_QUALITY = 95
 
@@ -115,6 +119,36 @@ def load_run(path: Path) -> Run:
         if not image_path(path, row.frame).is_file():
             raise ValueError(f"{path}: image of frame {row.frame} is missing")
     return Run(path=path, meta=meta, rows=rows)
+
+
+def load_samples(dataset: Path, split: str, camera: CameraConfig) -> tuple[np.ndarray, np.ndarray]:
+    """Load a whole dataset into memory as network inputs and steering labels.
+
+    Returns uint8 images (N x 3 x height x width) and float32 labels. Fails if a track does
+    not belong to the split, because mixing tracks would make validation results too good.
+    """
+    if not dataset.is_dir():
+        raise FileNotFoundError(f"{dataset} does not exist. Create it with tools.generate.")
+    runs = [load_run(path) for path in sorted(dataset.iterdir()) if path.is_dir()]
+    for run in runs:
+        if run.meta["track_seed"] not in SEED_RANGES[split]:
+            raise ValueError(f"{run.path}: track {run.meta['track_seed']} is not a {split} track")
+    frames = [(run, i) for run in runs for i in range(len(run.rows))]
+    if not frames:
+        raise ValueError(f"{dataset} contains no frames")
+
+    images = np.empty(
+        (len(frames), 3, camera.input_height_px, camera.input_width_px), dtype=np.uint8
+    )
+
+    def load(index: int) -> None:
+        run, i = frames[index]
+        images[index] = preprocess(run.image(i), camera).transpose(2, 0, 1)
+
+    with ThreadPoolExecutor() as pool:
+        list(pool.map(load, range(len(frames))))  # list() raises any error from a thread
+    labels = np.array([run.rows[i].steering_label for run, i in frames], dtype=np.float32)
+    return images, labels
 
 
 def image_path(run_path: Path, frame: int) -> Path:
