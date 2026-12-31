@@ -53,6 +53,10 @@ class World:
         self._waiting: deque[tuple[int, Command]] = deque()  # step when due, command
 
     @property
+    def control_period_s(self) -> float:
+        return 1 / self._car.control_rate_hz
+
+    @property
     def time_s(self) -> float:
         return self._steps * self._car.physics_step_s
 
