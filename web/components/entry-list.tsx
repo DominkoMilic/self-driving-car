@@ -1,0 +1,109 @@
+import { memo, type Dispatch } from "react";
+import {
+  BEST_COLOUR, CAR_COLOUR, bestIndex, carsOf, colourOf, entriesOf, someGenerations,
+  type Action, type Selection,
+} from "@/lib/player.ts";
+import type { Replay } from "@/lib/replay.ts";
+import type { Entry } from "@/lib/types.ts";
+import { Button, Title } from "./ui";
+
+type Props = { replay: Replay; selection: Selection; dispatch: Dispatch<Action> };
+
+/** The cars of one generation, or the generations to compare. Does not change during playback. */
+export const EntryList = memo(function EntryList(props: Props) {
+  if (props.selection.view === "best") return <Generations {...props} />;
+  return props.selection.source === "evolution" ? <Cars {...props} /> : null;
+});
+
+function Cars({ replay, selection, dispatch }: Props) {
+  const cars = carsOf(replay, "evolution", selection.gen);
+  const best = bestIndex(cars);
+  const one = selection.view === "one";
+  const order = [...cars.keys()].sort((a, b) => cars[b].score - cars[a].score);
+  return (
+    <div>
+      <Title>Cars of generation {selection.gen}, by average score</Title>
+      <Rows>
+        {order.map((car) => (
+          <Row
+            key={car}
+            name={`Car ${car}`}
+            entry={cars[car]}
+            colour={car === best ? BEST_COLOUR : CAR_COLOUR}
+            chosen={one && car === selection.car}
+            onClick={() => dispatch({ type: "select", change: { view: "one", car }, keepTime: !one })}
+          />
+        ))}
+      </Rows>
+    </div>
+  );
+}
+
+function Generations({ replay, selection, dispatch }: Props) {
+  const { source, shown } = selection;
+  const entries = entriesOf(replay, source);
+  const evolution = source === "evolution";
+  const all = [...entries.keys()];
+  const presets: [string, number[]][] = [
+    ["All", all],
+    ["None", []],
+    [evolution ? "Every 10th" : "Every 5th", someGenerations(replay, source)],
+    ["First and last", [0, entries.length - 1]],
+  ];
+  return (
+    <div>
+      <Title>Show or hide {evolution ? "generations" : "rounds"}, with average score</Title>
+      <div className="my-2 flex flex-wrap gap-1.5">
+        {presets.map(([name, generations]) => (
+          <Button key={name} onClick={() => dispatch({ type: "select", change: { shown: generations } })}>
+            {name}
+          </Button>
+        ))}
+      </div>
+      <Rows>
+        {all.map((gen) => (
+          <Row
+            key={gen}
+            name={`${evolution ? "Generation" : "Round"} ${gen}`}
+            entry={entries[gen]}
+            colour={colourOf(gen, entries.length)}
+            chosen={shown.includes(gen)}
+            onClick={() => dispatch({ type: "toggle", gen })}
+          />
+        ))}
+      </Rows>
+    </div>
+  );
+}
+
+function Rows({ children }: { children: React.ReactNode }) {
+  return (
+    <div id="list" className="mt-2 max-h-75 overflow-y-auto border-t border-line md:max-h-95">
+      {children}
+    </div>
+  );
+}
+
+type RowProps = { name: string; entry: Entry; colour: string; chosen: boolean; onClick: () => void };
+
+function Row({ name, entry, colour, chosen, onClick }: RowProps) {
+  const finished = entry.drives.filter((d) => d.end === "finished").length;
+  return (
+    <button
+      type="button"
+      aria-pressed={chosen}
+      onClick={onClick}
+      className="grid min-h-11 w-full grid-cols-[16px_minmax(0,1fr)_auto_auto] items-center gap-2.5 border-b border-line px-2 text-left hover:bg-panel aria-pressed:bg-panel aria-pressed:font-semibold"
+    >
+      <span
+        className="size-3.5 rounded-full border-2"
+        style={{ borderColor: colour, background: chosen ? colour : "none" }}
+      />
+      <span>{name}</span>
+      <span className="text-sm text-soft">
+        finishes {finished} of {entry.drives.length} tracks
+      </span>
+      <b className="tabular-nums">{entry.score.toFixed(0)}</b>
+    </button>
+  );
+}
