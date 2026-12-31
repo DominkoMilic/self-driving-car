@@ -375,7 +375,7 @@ saved runs into one data file. The page plays back recorded drives and simulates
 | Shown heading against the saved heading | largest difference 0.001 rad |
 | Script errors while using every view and control | none |
 | Data size | 7.3 MB |
-| Owner check: improvement between generations is visible | **open** |
+| Owner check: improvement between generations is visible | passed |
 
 The browser check was a one-time script. The packing of the paths is covered by
 `tests/test_build_replay.py`.
@@ -391,3 +391,23 @@ The browser check was a one-time script. The packing of the paths is covered by
   driving tests do not use these tracks.
 - The camera view is redrawn in the browser from the recorded position, because saving the images
   would take gigabytes. At four compared positions it matched the simulator's camera by eye.
+
+### Moved to Next.js (2026-12-31)
+
+At the owner's request the page is now a Next.js app with React, TypeScript and Tailwind, ready
+for Vercel. It looks and works the same. `lib/` holds the playback logic and the drawing, without
+React; `components/` holds the interface.
+
+| Check (production build, Chromium) | Result |
+|---|---|
+| Shown position against the saved position, all 60 generations, 2,321,809 steps | largest difference 0.7 mm |
+| Every view and control used, desktop and phone size | no errors |
+| Playback, 48 cars | 60 frames per second |
+| Download | 5.4 MB |
+
+**What failed and why:** the first page stopped with an error after choosing shared track 4 or 5
+and going back to a view with 3 tracks. Fixed, and covered by a test in `web/lib/player.test.ts`.
+
+**Limits:** the deployment itself was not tested, because it needs the owner's Vercel account.
+Every rebuild of the drives adds about 5 MB to the git history, so rebuild only for runs worth
+showing.

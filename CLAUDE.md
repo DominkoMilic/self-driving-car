@@ -2,7 +2,7 @@
 
 The full brief is `PLAN.md`. Read it before writing code. Its section 2 rules always apply.
 
-**Current milestone:** M7B (replay web page) is built and waits for the owner check. Next: M8.
+**Current milestone:** M8 (make it robust). M7B (replay web page) is approved by the owner.
 Still open from M6: training on `mps`, on the owner's Mac.
 
 ## Commands
@@ -20,7 +20,11 @@ uv run python -m tools.inspect_data data/train                  # writes runs/in
 uv run python -m ml.train                                       # writes runs/train-<time>/
 uv run python -m ml.evaluate runs/train-<time>/best.pt          # writes runs/eval-<time>/
 uv run python -m ml.evolve                                      # writes runs/evolve-<time>/
-uv run python -m tools.build_replay                             # writes runs/replay/index.html
+uv run python -m tools.build_replay                             # writes web/public/replay/
+
+cd web && npm ci         # replay page: install
+npm run dev              # open http://localhost:3000
+npm run lint && npm run typecheck && npm test && npm run build
 ```
 
 Run scripts as modules from the repository root, e.g. `uv run python -m tools.play`.
@@ -47,4 +51,5 @@ Run scripts as modules from the repository root, e.g. `uv run python -m tools.pl
 - `car/` never imports from `sim/` (checked by a test).
 - Images are cropped and resized only in `car/preprocess.py`.
 - Windows and keyboard input go through `pygame`, never OpenCV.
-- Plain functions, small classes, type hints. No frameworks.
+- Plain functions, small classes, type hints. No frameworks in the Python code.
+- `web/` is Next.js with TypeScript and Tailwind. It plays back recorded drives and never simulates.
