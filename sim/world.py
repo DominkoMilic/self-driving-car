@@ -57,9 +57,15 @@ class World:
         return self._steps * self._car.physics_step_s
 
     @property
+    def center_error_m(self) -> float:
+        """Distance from the centre line. Positive = left of it, in the driving direction."""
+        return self.position.center_error_m * self.direction
+
+    @property
     def heading_error_rad(self) -> float:
-        """Car heading minus road heading, from -pi to pi. Positive = turned left."""
-        difference = self.state.heading_rad - self.position.road_heading_rad
+        """Car heading minus driving direction, from -pi to pi. Positive = turned left."""
+        road_heading = self.position.road_heading_rad + (math.pi if self.direction == -1 else 0.0)
+        difference = self.state.heading_rad - road_heading
         return (difference + math.pi) % (2 * math.pi) - math.pi
 
     @property

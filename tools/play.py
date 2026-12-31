@@ -124,7 +124,7 @@ class Game:
                 steering_label=self.command.steering,
                 steering_applied=self.command.steering,
                 speed=self.world.state.speed_mps,
-                center_error=self.world.position.center_error_m,
+                center_error=self.world.center_error_m,
                 heading_error=self.world.heading_error_rad,
             )
         self.draw(frame)
@@ -160,7 +160,7 @@ class Game:
         self._draw_car()
 
         world = self.world
-        error = world.position.center_error_m
+        error = world.center_error_m
         side = "left" if error > 0 else "right"
         status = (
             f"Speed {world.state.speed_mps:.2f} m/s (target {self.command.speed:.2f})    "
