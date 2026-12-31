@@ -102,3 +102,13 @@ def test_off_centre_start_is_measured_from_the_way_the_car_faces() -> None:
     backwards = world.position.center_error_m
     assert forwards == pytest.approx(0.12, abs=1e-3)
     assert backwards == pytest.approx(-0.12, abs=1e-3)
+
+
+@pytest.mark.parametrize("direction", [1, -1])
+@pytest.mark.parametrize("side", [1, -1])
+def test_errors_are_relative_to_the_driving_direction(direction: int, side: int) -> None:
+    world = make_world()
+    turn = math.radians(10)
+    world.reset(3.0, left_m=side * 0.1, turn_left_rad=side * turn, direction=direction)
+    assert world.center_error_m == pytest.approx(side * 0.1, abs=1e-3)
+    assert world.heading_error_rad == pytest.approx(side * turn, abs=0.03)
