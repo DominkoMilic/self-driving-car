@@ -309,3 +309,54 @@ M8 tests those. The larger steering errors at low speed (see M6) did not cause a
 - The final test tracks were not used. Every use is written to `docs/FINAL_TEST_USES.md`.
 - The video shows the first runs and always the worst one. Where H.264 is not available, it is
   written as MPEG-4, which browsers do not play.
+
+## M7A. Evolution experiment (2026-12-31)
+
+**Built:** `ml/evolve.py` and a small network, `TinyNet`, in `ml/model.py`. It sees the same
+preprocessed camera image as PilotNet, reduced to 6 x 20 grey values.
+
+**Measured** (Linux x86-64, 4 cores, run `evolve-20261231-211223`, commit c79a54c). 60
+generations of 48 cars on 3 tracks each: 8,640 runs in 30 minutes.
+
+| Generation | Best score | Mean score | Runs that finished a lap |
+|---|---|---|---|
+| 0 | 28.9 | 0.9 | 2 of 144 |
+| 5 | 83.6 | 55.5 | 98 of 144 |
+| 30 | 91.3 | 75.7 | 120 of 144 |
+| 59 | 91.7 | 89.3 | 144 of 144 |
+
+The automatic driver scores about 95 on the same tracks; 100 is the maximum.
+
+**Driving test**, the same 20 validation tracks as M7, both directions, 2 laps
+
+| | Evolved, generation 59 | Best of generation 0 | M6 network | Automatic driver |
+|---|---|---|---|---|
+| Weights | 977 | 977 | 252,219 | - |
+| Tracks finished (target: 16) | **18 of 20** | 1 of 20 | 20 of 20 | 20 of 20 |
+| Runs finished | 36 of 40 | 6 of 40 | 40 of 40 | 40 of 40 |
+| Mean centre error | 0.0112 m | 0.0380 m | 0.0104 m | 0.0106 m |
+| Largest centre error | 0.2472 m | 0.2500 m | 0.0495 m | 0.0482 m |
+| Steering change per step | 0.0400 | 0.0855 | 0.0114 | 0.0112 |
+
+All 4 failed runs were on two tracks (10,100 and 10,101), which failed in both directions, so the
+evolved car has trouble with certain track shapes rather than failing at random.
+
+Copying the expert gives the better driver: it finishes every track and steers more than 3
+times as smoothly. Evolution reaches the target without being shown a correct answer, with a
+network about 250 times smaller. The two networks differ in size and in input detail, so this
+compares the two complete approaches, not only the two ways of learning.
+
+**What failed and why**
+- The first score limited the loss for jerky steering. All good cars were beyond the limit, so
+  steering slightly more smoothly earned nothing and the best score stayed at 68.5 for 9
+  generations. The loss now uses a square root without a limit.
+- With large random starting weights, 52 of 144 runs in generation 0 finished a lap, by bouncing
+  between the lines with full steering. This was real driving, not an error in the score. The
+  run uses smaller starting weights, so that learning starts from cars that mostly cannot drive.
+
+**Decisions**
+- Three starting settings were compared in short runs on training tracks before the final run.
+- The two losses add up to less than 1, so driving further always scores more than crashing.
+- One evolution with one random seed was run. Another seed may give a different result.
+- Rows that `preprocess` removes are no longer rendered in evolution and in the driving test,
+  which halves the time per image. A test shows that the network input is identical.

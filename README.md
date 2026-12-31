@@ -54,3 +54,13 @@ uv run python -m ml.evaluate runs/train-<time>/best.pt
 
 The network drives 20 unseen tracks. The results, the paths and a video are saved in
 `runs/eval-<time>/`.
+
+## Evolution
+
+```bash
+uv run python -m ml.evolve
+```
+
+A second way to learn, without an expert to copy: 48 cars with random networks drive, and the
+best ones breed the next generation. `--resume` continues, also after raising `generations` in
+`configs/evolve.yaml`.
