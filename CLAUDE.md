@@ -2,7 +2,8 @@
 
 The full brief is `PLAN.md`. Read it before writing code. Its section 2 rules always apply.
 
-**Current milestone:** M7A (evolution). M7 (driving test) is done and approved. Still open from M6: training on `mps`, on the owner's Mac.
+**Current milestone:** M7B (replay web page). M7A (evolution) is done and passes its target.
+Still open from M6: training on `mps`, on the owner's Mac.
 
 ## Commands
 
@@ -18,6 +19,7 @@ uv run python -m tools.generate --split val --frames 4000       # writes data/va
 uv run python -m tools.inspect_data data/train                  # writes runs/inspect/
 uv run python -m ml.train                                       # writes runs/train-<time>/
 uv run python -m ml.evaluate runs/train-<time>/best.pt          # writes runs/eval-<time>/
+uv run python -m ml.evolve                                      # writes runs/evolve-<time>/
 ```
 
 Run scripts as modules from the repository root, e.g. `uv run python -m tools.play`.
