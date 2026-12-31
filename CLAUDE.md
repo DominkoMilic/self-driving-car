@@ -2,8 +2,8 @@
 
 The full brief is `PLAN.md`. Read it before writing code. Its section 2 rules always apply.
 
-**Current milestone:** M5 (data generation) is built and the data exists. It waits for the
-owner check of the 50 images. Do not start M6 before that.
+**Current milestone:** M5 (data generation) is done and approved. M6 (model and training) is
+next and waits for the owner's go-ahead.
 
 ## Commands
 

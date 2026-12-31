@@ -184,7 +184,7 @@ limit is more than a factor of two, so no tuning was needed.
 counter was right and the test was wrong. `LapCounter` requires updates less than half a lap
 apart, and a test has to respect that too.
 
-## M5. Data generation (2026-12-31, waiting for the owner)
+## M5. Data generation (2026-12-31)
 
 **Built:** `tools/generate.py`, `tools/inspect_data.py` and the seed ranges in `ml/dataset.py`.
 
@@ -201,7 +201,7 @@ apart, and a test has to respect that too.
 | More than 0.05 m off centre | 31.5% | 26.3% |
 | More than 0.10 m off centre | 5.8% | 6.0% |
 
-Owner check of 50 random images: **waiting**. No training run left the road, so the rule that
+Owner check of 50 random images: approved. No training run left the road, so the rule that
 drops the last 0.5 s was only used in its test.
 
 **Found and fixed:** `World` reported position errors relative to the counter-clockwise
