@@ -226,3 +226,49 @@ by 180 degrees. M4 was not affected, because it only used the size of the centre
 The owner added two milestones between M7 and M8: an evolution experiment (M7A) and a replay
 web page (M7B). M6 also saves the network after every epoch, so the page can show progress.
 Moving to the real car still waits for the owner's decision (rule 8).
+
+## M6. Model and training (2026-12-31, one check open)
+
+**Built:** PilotNet (`ml/model.py`), training with baselines, early stopping and resume
+(`ml/train.py`) and loading of whole datasets (`ml/dataset.py`).
+
+**Measured** (Linux x86-64, 4 CPU cores, run `train-20261231-184135`, commit 49938de)
+
+| Validation error, 4,000 frames on 40 unseen tracks | Huber loss | Mean absolute | RMS |
+|---|---|---|---|
+| Always steer 0 | 0.01618 | 0.2073 | 0.2601 |
+| Always steer the training mean | 0.01619 | 0.2073 | 0.2601 |
+| Network, best epoch (12 of 20) | 0.00045 | 0.0146 | 0.0359 |
+
+| Check | Target | Result |
+|---|---|---|
+| Parameters | 252,219 | 252,219 |
+| Overfits 100 images | yes | yes, mean absolute error 0.240 to 0.001 |
+| Beats both baselines | clearly | yes, 14 times lower mean absolute error |
+| Training runs on `mps` | yes | **not measured**, needs the owner's Mac |
+
+An epoch took about 30 s. Training stopped by itself after 8 epochs without improvement. A test
+shows that an interrupted and resumed run gives exactly the same weights as a full one.
+
+**Where the remaining error is**
+
+| Car speed | Frames | Mean absolute error |
+|---|---|---|
+| under 0.3 m/s | 101 | 0.138 |
+| 0.3 to 0.8 m/s | 253 | 0.044 |
+| over 0.8 m/s | 3,646 | 0.009 |
+
+Probable cause: the expert looks further ahead when it drives faster, so the same image has
+different correct steering at different speeds. The network only sees the image and cannot know
+the speed. It affects the first moments after a start. M7 will show whether it matters.
+
+**Validation loss is below training loss** because training loss is averaged while the network
+is still changing during the epoch, and the two sets are different tracks. All validation tracks
+are separate from the training tracks, which the loader checks.
+
+**Decisions**
+- Not given in PLAN.md and not tuned: Huber delta 0.1, weight decay 0.01, patience 8, at most 60
+  epochs.
+- The order of images depends only on the seed and epoch number, which makes resume exact.
+- The network before training and after every epoch is kept for the replay page (M7B).
+- These errors are for single images. They do not show that the network can drive (M7).
