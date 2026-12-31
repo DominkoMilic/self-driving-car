@@ -2,8 +2,8 @@
 
 The full brief is `PLAN.md`. Read it before writing code. Its section 2 rules always apply.
 
-**Current milestone:** M5 (data generation) is done and approved. M6 (model and training) is
-next and waits for the owner's go-ahead.
+**Current milestone:** M6 (model and training) is built and the network is trained. One check
+is open: training on `mps`, on the owner's Mac. M7 (driving test) is next.
 
 ## Commands
 
@@ -17,6 +17,7 @@ uv run python -m tools.play           # drive with the keyboard
 uv run python -m tools.generate --split train --frames 20000   # writes data/train
 uv run python -m tools.generate --split val --frames 4000       # writes data/val
 uv run python -m tools.inspect_data data/train                  # writes runs/inspect/
+uv run python -m ml.train                                       # writes runs/train-<time>/
 ```
 
 Run scripts as modules from the repository root, e.g. `uv run python -m tools.play`.
