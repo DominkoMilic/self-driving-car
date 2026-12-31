@@ -33,6 +33,7 @@ from car.config import (
     load_config,
 )
 from car.drive import control_step
+from car.interfaces import Frame
 from car.policy import Policy, load_network_policy
 from ml.dataset import SEED_RANGES, git_commit
 from sim.expert import Expert
@@ -46,6 +47,7 @@ LAPS = 2
 TIME_LIMIT_S = 150.0
 # Inside the validation range, but none of the tracks that were used to choose the best epoch.
 VALIDATION_SEEDS = range(10_100, 10_120)
+MAX_VALIDATION_TRACKS = 100  # the next ones are shown on the replay page
 TEST_USES = Path(__file__).resolve().parent.parent / "docs" / "FINAL_TEST_USES.md"
 
 VIEW_HEIGHT = 480
@@ -218,6 +220,22 @@ def summarise(drives: list[Drive]) -> dict[str, object]:
     }
 
 
+def network_cost(weights: Path) -> dict[str, float]:
+    """Number of weights, and time for one image on one processor core."""
+    torch.set_num_threads(1)
+    nominal = nominal_conditions()
+    policy = load_network_policy(weights, nominal.camera, nominal.car, torch.device("cpu"))
+    size = (nominal.camera.image_height_px, nominal.camera.image_width_px, 3)
+    frame = Frame(np.zeros(size, dtype=np.uint8), 0.0)
+    times = []
+    for _ in range(300):
+        start = time.perf_counter()
+        policy(frame)
+        times.append(time.perf_counter() - start)
+    count = sum(w.numel() for w in torch.load(weights, weights_only=True).values())
+    return {"weights": count, "ms_per_image": round(float(np.median(times)) * 1000, 2)}
+
+
 def choose_for_video(drives: list[Drive], count: int) -> list[Drive]:
     """The first runs in order, plus the worst one, so the video does not hide problems."""
 
@@ -303,6 +321,9 @@ def print_table(summary: dict) -> None:
     print(f"runs finished     {summary['runs_finished']} of {summary['runs']}")
     print(f"centre error      mean {summary['mean_center_error_m']:.4f} m, ", end="")
     print(f"max {summary['max_center_error_m']:.4f} m")
+    if "weights" in summary:
+        print(f"network           {summary['weights']:,} weights, ", end="")
+        print(f"{summary['ms_per_image']:.2f} ms per image")
     print(f"steering change   {summary['steering_change']:.4f} per step")
 
 
@@ -325,14 +346,19 @@ def main() -> None:
     parser.add_argument("--device", default="cpu", help="cpu is fastest for single images")
     parser.add_argument("--video-runs", type=int, default=3, help="0 = no video")
     parser.add_argument("--randomize", action="store_true", help="other conditions in every run")
+    parser.add_argument(
+        "--tracks", type=int, default=len(VALIDATION_SEEDS), help="validation tracks"
+    )
     parser.add_argument("--final-test", metavar="REASON", help="use the final test tracks")
     args = parser.parse_args()
 
     if args.policy != EXPERT and not Path(args.policy).is_file():
         parser.error(f"{args.policy} does not exist")
+    if not 0 < args.tracks <= MAX_VALIDATION_TRACKS:
+        parser.error(f"--tracks must be from 1 to {MAX_VALIDATION_TRACKS}")
     output = args.output or Path("runs") / time.strftime("eval-%Y%m%d-%H%M%S")
     output.mkdir(parents=True)
-    seeds = VALIDATION_SEEDS
+    seeds = range(VALIDATION_SEEDS.start, VALIDATION_SEEDS.start + args.tracks)
     if args.final_test:
         seeds = SEED_RANGES["test"]
         record_test_use(args.policy, args.final_test)
@@ -345,6 +371,7 @@ def main() -> None:
         "randomized": args.randomize,
         "laps_required": LAPS,
         "git_commit": git_commit(),
+        **({} if args.policy == EXPERT else network_cost(Path(args.policy))),
         **summarise(drives),
     }
     (output / "results.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")

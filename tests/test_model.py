@@ -1,6 +1,9 @@
+from pathlib import Path
+
+import pytest
 import torch
 
-from ml.model import PilotNet, select_device
+from ml.model import PilotNet, load_model, select_device
 
 
 def test_parameter_count_matches_the_plan() -> None:
@@ -24,3 +27,11 @@ def test_normalisation_is_inside_the_model() -> None:
 def test_device_can_be_overridden() -> None:
     assert select_device("cpu") == torch.device("cpu")
     assert select_device().type in ("cuda", "mps", "cpu")
+
+
+@pytest.mark.parametrize("width", [0.5, 1.0, 2.0])
+def test_a_saved_network_is_loaded_with_its_own_size(width: float, tmp_path: Path) -> None:
+    images = torch.randint(0, 256, (2, 3, 66, 200), dtype=torch.uint8)
+    model = PilotNet(width)
+    torch.save(model.state_dict(), tmp_path / "weights.pt")
+    assert torch.equal(load_model(tmp_path / "weights.pt")(images), model(images))

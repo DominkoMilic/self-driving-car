@@ -92,6 +92,7 @@ def record_run(
     noise_std: float,
     randomized: bool,
     driver: Path | None,
+    recovery: bool,
 ) -> tuple[str, dict[str, Any], list[Sample]]:
     """Drive one track. Return the name, the description and the samples of the run."""
     torch.set_num_threads(1)
@@ -105,6 +106,8 @@ def record_run(
         "left_m": rng.uniform(-MAX_START_OFFSET_M, MAX_START_OFFSET_M),
         "turn_left_rad": np.deg2rad(rng.uniform(-MAX_START_TURN_DEG, MAX_START_TURN_DEG)),
     }
+    if not recovery:
+        start["left_m"] = start["turn_left_rad"] = 0.0
     world.reset(**start, direction=direction)
     policy = None
     if driver is not None:
@@ -134,12 +137,18 @@ def generate(
     randomized: bool = False,
     driver: Path | None = None,
     skip_tracks: int = 0,
+    recovery: bool = True,
 ) -> None:
     """Record runs, one per track, until there are exactly `frame_count` frames."""
     if output.exists() and any(output.iterdir()):
         raise SystemExit(f"{output} already contains data. Delete it or choose another --output.")
     job = partial(
-        record_run, split=split, noise_std=noise_std, randomized=randomized, driver=driver
+        record_run,
+        split=split,
+        noise_std=noise_std if recovery else 0.0,
+        randomized=randomized,
+        driver=driver,
+        recovery=recovery,
     )
     seeds = list(enumerate(SEED_RANGES[split][skip_tracks:]))
     total = left_road = 0
@@ -177,6 +186,11 @@ def main() -> None:
     parser.add_argument("--randomize", action="store_true", help="other conditions in every run")
     parser.add_argument("--driver", type=Path, help="weights of a network that drives (DAgger)")
     parser.add_argument("--skip-tracks", type=int, default=0, help="leave out the first tracks")
+    parser.add_argument(
+        "--no-recovery",
+        action="store_true",
+        help="perfect starts and no noise, only to measure how much recovery helps",
+    )
     args = parser.parse_args()
     generate(
         args.split,
@@ -186,6 +200,7 @@ def main() -> None:
         randomized=args.randomize,
         driver=args.driver,
         skip_tracks=args.skip_tracks,
+        recovery=not args.no_recovery,
     )
 
 

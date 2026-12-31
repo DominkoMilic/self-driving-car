@@ -1,4 +1,5 @@
 seed: 0
+width: 1.0                # size of the network; 1 is the original PilotNet
 # Write 0.001, not 1e-3: PyYAML reads 1e-3 as text.
 learning_rate: 0.001
 batch_size: 128

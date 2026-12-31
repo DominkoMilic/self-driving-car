@@ -17,7 +17,7 @@ import json
 import os
 import time
 from collections.abc import Sequence
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 from typing import Any
 
@@ -131,7 +131,7 @@ def train(
     `stop_after` ends early after that epoch, as an interrupted cluster job would.
     """
     torch.manual_seed(config.seed)
-    model = PilotNet().to(device)
+    model = PilotNet(config.width).to(device)
     optimizer = torch.optim.AdamW(
         model.parameters(), lr=config.learning_rate, weight_decay=config.weight_decay
     )
@@ -247,6 +247,7 @@ def main() -> None:
     parser.add_argument("--config", type=Path, default=CONFIG_DIR / "train.yaml")
     parser.add_argument("--data", type=Path, default=Path("data"), help="holds train/ and val/")
     parser.add_argument("--extra", type=Path, nargs="*", default=[], help="more training folders")
+    parser.add_argument("--width", type=float, help="size of the network, instead of the config")
     parser.add_argument("--run-dir", type=Path, help="default: a new folder in --runs-dir")
     parser.add_argument("--runs-dir", type=Path, default=Path("runs"))
     parser.add_argument("--device", help="cuda, mps or cpu; default: the first one available")
@@ -258,6 +259,8 @@ def main() -> None:
     args = parser.parse_args()
 
     config = load_config(TrainConfig, args.config)
+    if args.width is not None:
+        config = replace(config, width=args.width)
     camera = load_config(CameraConfig, CONFIG_DIR / "camera.yaml")
     device = select_device(args.device)
     unfinished = latest_unfinished_run(args.runs_dir) if args.resume else None
