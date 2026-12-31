@@ -183,3 +183,40 @@ limit is more than a factor of two, so no tuning was needed.
 10 m track. That wraps forward past the start, which is backwards for a clockwise run, so the
 counter was right and the test was wrong. `LapCounter` requires updates less than half a lap
 apart, and a test has to respect that too.
+
+## M5. Data generation (2026-12-31)
+
+**Built:** `tools/generate.py`, `tools/inspect_data.py` and the seed ranges in `ml/dataset.py`.
+
+**Measured** (Linux x86-64)
+
+| | Training | Validation |
+|---|---|---|
+| Frames | 20,000 | 4,000 |
+| Tracks (one run each) | 200 | 40 |
+| Clockwise frames | 50.0% | 50.0% |
+| Steering left / right | 49.6% / 50.4% | 51.7% / 48.3% |
+| Mean steering label | -0.001 | +0.005 |
+| Steering at its limit | 0.4% | 0.5% |
+| More than 0.05 m off centre | 31.5% | 26.3% |
+| More than 0.10 m off centre | 5.8% | 6.0% |
+
+Owner check of 50 random images: approved. No training run left the road, so the rule that
+drops the last 0.5 s was only used in its test.
+
+**Found and fixed:** `World` reported position errors relative to the counter-clockwise
+direction. In clockwise runs the centre error had the wrong sign and the heading error was off
+by 180 degrees. M4 was not affected, because it only used the size of the centre error.
+
+**Checks on the labels**
+- A test replays runs from their applied steering and asks the expert again at every frame.
+  The saved labels match, so they are not shifted in time and do not contain the noise.
+- JPEG barely changes the network input: 0.12 of 255 on average, 4 at most, on 400 validation
+  images. The network will be trained on JPEG images but drive on uncompressed ones.
+
+**Decisions**
+- Runs are 100 frames (5 s) on one track each, so the data covers many tracks and starts. A run
+  covers about a third of a lap.
+- Every run starts from standstill, so a small share of frames is slow.
+- `--split test` does not exist, so the final test tracks cannot end up in the data.
+- The data is not in git. The same command and code recreate it.

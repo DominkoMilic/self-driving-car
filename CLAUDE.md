@@ -2,8 +2,8 @@
 
 The full brief is `PLAN.md`. Read it before writing code. Its section 2 rules always apply.
 
-**Current milestone:** M4 (the automatic driver) is done and its acceptance check passes:
-100 of 100 runs, both directions, worst centre error 0.0448 m. M5 (data generation) is next.
+**Current milestone:** M5 (data generation) is done and approved. M6 (model and training) is
+next and waits for the owner's go-ahead.
 
 ## Commands
 
@@ -14,6 +14,9 @@ uv run ruff format .     # format
 uv run pytest            # test
 uv run python -m tools.camera_sheet   # camera views and rendering speed
 uv run python -m tools.play           # drive with the keyboard
+uv run python -m tools.generate --split train --frames 20000   # writes data/train
+uv run python -m tools.generate --split val --frames 4000       # writes data/val
+uv run python -m tools.inspect_data data/train                  # writes runs/inspect/
 ```
 
 Run scripts as modules from the repository root, e.g. `uv run python -m tools.play`.
