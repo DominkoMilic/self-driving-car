@@ -16,6 +16,13 @@ import numpy as np
 
 JPEG_QUALITY = 95
 
+# Track seeds per use. Never mixed: frames of one track are too alike to be split.
+SEED_RANGES = {
+    "train": range(0, 10_000),
+    "val": range(10_000, 11_000),
+    "test": range(20_000, 20_020),
+}
+
 
 @dataclass(frozen=True)
 class LogRow:
