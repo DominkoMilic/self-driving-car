@@ -2,8 +2,7 @@
 
 The full brief is `PLAN.md`. Read it before writing code. Its section 2 rules always apply.
 
-**Current milestone:** M6 (model and training) is built and the network is trained. One check
-is open: training on `mps`, on the owner's Mac. M7 (driving test) is next.
+**Current milestone:** M7A (evolution). M7 (driving test) is done and approved. Still open from M6: training on `mps`, on the owner's Mac.
 
 ## Commands
 
@@ -18,6 +17,7 @@ uv run python -m tools.generate --split train --frames 20000   # writes data/tra
 uv run python -m tools.generate --split val --frames 4000       # writes data/val
 uv run python -m tools.inspect_data data/train                  # writes runs/inspect/
 uv run python -m ml.train                                       # writes runs/train-<time>/
+uv run python -m ml.evaluate runs/train-<time>/best.pt          # writes runs/eval-<time>/
 ```
 
 Run scripts as modules from the repository root, e.g. `uv run python -m tools.play`.
@@ -30,6 +30,7 @@ Run scripts as modules from the repository root, e.g. `uv run python -m tools.pl
 - At the end of a milestone: update `docs/LOG.md` and the line above, then commit.
 - One branch per piece of work, named `feat/what-was-done`, merged into `main` in order.
 - Ask before pushing (the GitHub repository is public) and before adding a dependency.
+- `ml.evaluate --final-test REASON` uses the final test tracks. Only for a finished model.
 - No hardware code (`car/real.py`) until the owner starts M11.
 
 ## Conventions

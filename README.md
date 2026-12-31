@@ -3,8 +3,8 @@
 A small RC car that learns to follow a taped track with one camera and a neural network.
 The software is built and tested in its own simulator before any hardware is bought.
 
-**Status:** a network learns to steer from simulated camera images. Whether it can drive the car
-has not been tested yet.
+**Status:** in the simulator, a neural network drives by camera alone. It finished 2 laps on 20 of
+20 tracks that it had not seen before, in both directions.
 See [PLAN.md](PLAN.md) for the plan and [docs/LOG.md](docs/LOG.md) for progress.
 
 ## Setup
@@ -45,3 +45,12 @@ uv run python -m ml.train
 
 It uses the GPU if there is one (`--device cpu` overrides this) and saves the best network,
 the settings and a chart in `runs/train-<time>/`. `--resume` continues an interrupted run.
+
+## Test the driving
+
+```bash
+uv run python -m ml.evaluate runs/train-<time>/best.pt
+```
+
+The network drives 20 unseen tracks. The results, the paths and a video are saved in
+`runs/eval-<time>/`.
