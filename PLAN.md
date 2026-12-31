@@ -292,7 +292,7 @@ Added by the owner. A second way to learn, without copying the expert: a populat
 - **Score.** Reward: distance driven forwards along the track. Punishment: leaving the road (which also ends the run), driving backwards, distance from the centre and jerky steering. All weights live in a config file.
 - **Next generation.** Keep the best few unchanged. Make the rest by mixing two good parents and adding small random changes.
 - Every car in a generation drives the same tracks. The tracks change between generations, so the cars cannot memorise one. Use training seeds only.
-- Fix random seeds, support `--resume`, and save the best network and the score statistics of every generation.
+- Fix random seeds, support `--resume`, and save the best network, the score statistics and the path of every car in every generation.
 - Check the driving by eye as well as the score: evolution finds loopholes in a badly designed score.
 
 **Accept when:** the best car of the last generation finishes 2 laps on at least 16 of 20 validation tracks (the M7 target), and a table compares it with the M6 network on the same tracks. If the target is missed, report the numbers.
@@ -302,8 +302,14 @@ Added by the owner. A second way to learn, without copying the expert: a populat
 Added by the owner. A page that shows how the cars improve.
 
 - The Python simulator drives and saves the paths. The page only plays them back, so it shows measured results and there is no second simulator.
-- Top-down track with many cars driving at once, coloured by generation or training round, with the expert as a ghost car.
-- Controls: generation, track, play, pause and speed. A chart shows the score per generation.
+- Top-down track with the cars drawn at their recorded positions, and the expert as an optional ghost car.
+- Views the owner can switch between:
+  1. **One generation:** pick any generation and see all of its cars at once.
+  2. **One car:** pick a single car of that generation and see only that one, with its camera view, score and the reason its run ended.
+  3. **Best of every generation:** the best car of each generation on the same track at the same time, one colour per generation, with a legend to show or hide each one.
+- Controls: previous and next generation, track, play, pause, restart, time slider and speed. Optionally move on to the next generation by itself.
+- A chart shows the best and average score per generation. Clicking a point opens that generation.
+- For a fair comparison, view 3 uses tracks that every generation's best car drives, separate from the changing tracks used for scoring.
 - Two sources: evolution generations (M7A), and the network saved after each training round (M6).
 - Plain HTML, CSS and JavaScript, without a framework or a server-side program.
 
