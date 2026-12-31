@@ -272,3 +272,38 @@ are separate from the training tracks, which the loader checks.
 - The order of images depends only on the seed and epoch number, which makes resume exact.
 - The network before training and after every epoch is kept for the replay page (M7B).
 - These errors are for single images. They do not show that the network can drive (M7).
+
+## M7. Driving test (2026-12-31, waiting for the owner)
+
+**Built:** the camera policy (`car/policy.py`), the control step (`car/drive.py`) and the driving
+test (`ml/evaluate.py`), which saves results, paths and a video.
+
+**Measured** (Linux x86-64; validation seeds 10,100 to 10,119, no randomisation, no command
+delay; network from run `train-20261231-184135`)
+
+| 20 tracks x 2 directions, 2 laps each | Network | Automatic driver | Untrained network |
+|---|---|---|---|
+| Tracks finished (target: 16) | **20 of 20** | 20 of 20 | 0 of 20 |
+| Runs finished | 40 of 40 | 40 of 40 | 0 of 40 |
+| Mean centre error | 0.0104 m | 0.0106 m | 0.0643 m |
+| Largest centre error | 0.0495 m | 0.0482 m | 0.2496 m |
+| Steering change per control step | 0.0114 | 0.0112 | 0.0000 |
+
+The errors of the untrained network are from the short time before it left the road.
+
+**Is it real?** With its image frozen at the first frame, the trained network finished 0 of 8
+tracks, so it does steer by what it sees. The policy only receives the camera frame.
+
+**What this does not show.** The test is easy in several ways: the floor, light and camera are
+the same as in training, there is no command delay, and every run starts on the centre line.
+M8 tests those. The larger steering errors at low speed (see M6) did not cause a failure here.
+
+**Decisions**
+- The tracks were fixed before the first result. They are validation tracks, but not the ones
+  used to choose the best epoch.
+- A track counts as finished only when both directions are, which is stricter than PLAN.md.
+- A run ends when the car leaves the road, so the off-track count is at most 1 per run.
+- The speed rule moved from the expert to `car/policy.py`, because both drivers use it.
+- The final test tracks were not used. Every use is written to `docs/FINAL_TEST_USES.md`.
+- The video shows the first runs and always the worst one. Where H.264 is not available, it is
+  written as MPEG-4, which browsers do not play.
