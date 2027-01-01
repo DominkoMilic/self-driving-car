@@ -1,0 +1,38 @@
+# The last part of the evolution of parking (M9C): cars that can already park learn to do it exactly.
+# Start from a good car with --start-from and --start-difficulty 1. The differences from
+# evolve_parking.yaml: fewer cars that drive in more lots, half of them difficult, smaller changes, and more points for
+# standing exactly in the middle and straight.
+seed: 0
+population: 120
+generations: 600
+lots_per_generation: 32
+hard_lots: 16                 # of these, lots in which many cars of earlier generations failed
+hidden: 12                    # neurons of the network
+initial_std: 0.04             # spread of the random weights in generation 0
+# The evolution adapts the spread by itself, but never beyond this. Without a limit it grew until nearly
+# all children were broken, and the middle of the population forgot how to park.
+max_std: 0.1
+# The lots start easy, with the car already close to the space and on a good way in. When these lots
+# have reached the difficulty `near_until`, the car starts at the beginning of the way in every second
+# lot. These lots start easy again. Each group gets `difficulty_step` harder after every generation in
+# which car 0, the middle of the population, parked in at least this part of it. 1 is full difficulty.
+near_until: 0.45
+difficulty_step: 0.02
+harder_when_parked: 0.75
+
+# Score of one drive, 100 at most
+# "closer" counts the shortest way that a car could drive to the goal, if its tightest circle had this
+# radius. 0 would count the straight distance instead, but then driving past a space first, as is
+# needed for parking backwards, looks like a mistake.
+curve_m: 0.4
+# The points for "closer" are spread over the way from the start, or over this if it is longer. Close
+# to the goal a car must drive far for a few centimetres sideways, and would get no points at all.
+closer_from_m: 1.0
+# "precise" counts the distance in metres and for every radian still to turn this much more:
+turn_cost_m: 0.3
+closer: 30.0                  # for ending at the goal, less the longer the way is from there
+precise: 40.0                 # extra for the last centimetres
+precise_m: 0.03               # at this distance about a third of it is left
+parked: 25.0                  # for standing still, completely inside the space
+quick: 5.0                    # of this, the part of the time that was not needed
+hit_punishment: 20.0

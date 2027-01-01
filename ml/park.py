@@ -32,11 +32,14 @@ from car.config import (
     EvolveParkingConfig,
     ParkingConfig,
     ParkingGuardConfig,
+    SpaceFinderConfig,
     load_config,
 )
 from car.parking_guard import ParkingGuard
+from car.second_try import SecondTry
+from car.space_finder import SpaceFinder
 from ml.shortest_way import shortest_way_m
-from sim.parking import SEEN_M, Errors, Lot, ParkingBatch
+from sim.parking import CAR_MIDDLE_M, SEEN_M, Errors, Lot, ParkingBatch, told_spaces
 
 NEAR_M = 0.5
 INPUTS = 20
@@ -46,6 +49,7 @@ FINE_M = 0.1  # within about this distance the network sees the place of the goa
 TURN_EARLIER_M = 0.1  # a car may change direction this far before the ideal place
 AWAY_M = 1.0  # a car this much farther from its goal than at the start has left the lot
 STUCK_S = 1.5  # a car that stood still this long gets the same inputs again and never moves on
+FIND_EVERY = 2  # control periods between two looks for the space, to save time
 DEAD_ZONE_MPS = 0.04  # slower commands mean standing still, as with a real motor
 
 
@@ -54,7 +58,7 @@ Place = tuple[float, float, float]  # forward, left and turn, seen from the car
 
 @dataclass(frozen=True)
 class ParkingRun:
-    end: str  # "parked", "hit", "stuck", "left" or "time limit"
+    end: str  # "parked", "hit", "stuck", "outside", "left" or "time limit"
     time_s: float
     first_goal: Place
     last_goal: Place
@@ -68,6 +72,7 @@ class ParkingRun:
     first_turn: Place | None = None
     last_turn: Place | None = None
     from_turn_m: float = 0.0
+    tries: int = 1
 
     @property
     def off_goal_m(self) -> float:
@@ -148,10 +153,20 @@ def park_all(
     config: ParkingConfig | None = None,
     errors: Errors | None = None,
     guard: ParkingGuardConfig | None = None,
+    finder: SpaceFinderConfig | None = None,
+    tries: int = 1,
 ) -> list[ParkingRun]:
     """Row i of the weights drives in lot i, until it has parked, hits something or runs late.
 
-    With a `guard`, it cannot drive faster than car/parking_guard.py allows.
+    With a `guard`, it cannot drive faster than car/parking_guard.py allows. With a `finder` too, it
+    corrects its wrong idea of where the space is, see car/space_finder.py.
+
+    With a `finder`, the car also judges by itself whether it has parked, as a real car must. It may
+    be wrong and stand "outside" the lines. If it stands still and knows that it is not inside, then
+    it is stuck.
+
+    With more `tries`, a car that is stuck or late drives back and tries again. The time limit holds
+    for every try.
     """
     car = car or load_config(CarConfig, CONFIG_DIR / "car.yaml")
     ring = ring or load_config(DistanceRingConfig, CONFIG_DIR / "distance_ring.yaml")
@@ -165,6 +180,10 @@ def park_all(
         delay = np.rint(errors.delay_s * car.control_rate_hz).astype(int)
         rngs = [np.random.default_rng([lot.seed, 12]) for lot in lots]
     guarding = ParkingGuard(count, guard, ring, car, world.steer, world.speed) if guard else None
+    finding = None
+    if guarding and finder and errors:
+        finding = SpaceFinder(told_spaces(lots, errors), finder, ring)
+        told_goal = np.array([lot.goal for lot in lots]) + errors.goal
     sent = [(steering, speed)] * (1 + int(delay.max()))  # the newest command first
     everyone = np.arange(count)
     steps = np.zeros(count, dtype=int)
@@ -180,7 +199,11 @@ def park_all(
     first_goal = world.goal_in_car_frame()
     first = distance_to_goal(first_goal)
     log: dict[str, list[np.ndarray]] = {k: [] for k in ("x", "y", "heading", "steering", "spaces")}
-    for _ in range(round(config.time_limit_s * car.control_rate_hz)):
+    limit = round(config.time_limit_s * car.control_rate_hz)
+    again = SecondTry(count, limit)
+    tried = np.ones(count, dtype=int)
+    began = np.zeros(count, dtype=int)  # the step in which the last try, or the way back, began
+    for step in range(limit * (2 * tries - 1)):
         if not moving.any():
             break
         if guarding:
@@ -189,6 +212,9 @@ def park_all(
                 noise = np.stack([rng.standard_normal(readings.shape[1]) for rng in rngs])
                 noisy = np.maximum(readings + errors.sensor_noise_m[:, None] * noise, 0.0)
                 readings = np.where(readings < SEEN_M, np.minimum(noisy, SEEN_M), readings)
+            if finding and step % FIND_EVERY == 0:
+                finding.look(readings, world.x, world.y, world.heading, moving)
+                world.believe(finding.found(told_goal, CAR_MIDDLE_M))
             readings = guarding.smooth(readings)
             spaces = np.full((count, ring.sensors), SEEN_M)
             spaces[moving] = world.spaces(readings[moving])
@@ -204,9 +230,10 @@ def park_all(
         goal = world.goal_in_car_frame(believed=True)
         inputs = network_inputs(spaces, steering, speed, goal, turned, side)
         mirrored, speed = commands(weights, inputs, hidden, move)
-        steering = -side * mirrored
+        steering, speed = again.commands(-side * mirrored, speed)
         if guarding:
             steering, speed = guarding.limit(readings, steering, np.where(moving, speed, 0.0))
+        again.remember(steering, speed, moving)
         for name, value in zip(
             log, (world.x, world.y, world.heading, steering, spaces), strict=True
         ):
@@ -222,14 +249,32 @@ def park_all(
         been_there = been_there | (world.x >= turns[:, 0] - TURN_EARLIER_M)
         still = np.where((speed == 0) & (np.abs(world.speed) < 0.001), still + 1, 0)
         distance = distance_to_goal(world.goal_in_car_frame())
+        content = np.ones(count, dtype=bool)
+        if finding:
+            content = world.in_space(believed=True, spare_m=finder.spare_m)
+        stuck = still >= STUCK_S * car.control_rate_hz
         for end, now in (
             ("hit", world.hit),
-            ("parked", world.parked),
+            ("parked", world.parked & content & ~again.going_back),
+            ("outside", stuck & content & (finding is not None) & ~again.going_back),
             ("left", distance > first + AWAY_M),
-            ("stuck", still >= STUCK_S * car.control_rate_hz),
         ):
             ends[moving & now] = end
             moving = moving & ~now
+        ready = again.arrived(still > 0) & moving
+        move, direction = np.where(ready, 0, move), np.where(ready, 0.0, direction)
+        began, still = np.where(ready, step + 1, began), np.where(ready, 0, still)
+        tried += ready
+        for end, now in (
+            ("stuck", stuck & (still > 0)),
+            ("time limit", step + 1 - began >= limit),
+        ):
+            failed = moving & now
+            more = failed & (tried < tries) & ~again.going_back
+            again.start(more)
+            began, still = np.where(more, step + 1, began), np.where(more, 0, still)
+            ends[failed & ~more] = end
+            moving = moving & ~(failed & ~more)
     last_goal, last_turn = world.goal_in_car_frame(), world.in_car_frame(turns)
     columns = {k: np.array(v) for k, v in log.items()}
     return [
@@ -242,6 +287,7 @@ def park_all(
             first_turn=None if first_been_there[i] else tuple(float(v[i]) for v in first_turn),
             last_turn=None if been_there[i] else tuple(float(v[i]) for v in last_turn),
             from_turn_m=lots[i].from_turn_m,
+            tries=int(tried[i]),
         )
         for i in range(count)
     ]

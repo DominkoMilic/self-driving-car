@@ -834,3 +834,49 @@ The old cars park less often with the guard, above all sideways, so they must ev
 
 **Limits:** parked cars that stand still, perfect knowledge of how far the car has driven, and sensors
 with 1 cm noise that never fail. None of this was measured on a real car.
+
+## M9C Reliability: finding the space and trying again (2027-01-01)
+
+**Finding the space** (`car/space_finder.py`). With up to 3 cm error in where the space is, even a perfect
+driver ends completely inside a sideways space in only 85% of lots. The car now corrects this error with
+the parked cars that it sees along the row. Sideways, the error along the lane falls from 2.8 cm to 1.0 cm
+(not exceeded in 90% of 400 lots). Slanted spaces improve less, as the corners of slanted cars are hard to
+measure, but those spaces have more room. The painted lines cannot be seen with distance sensors.
+
+**Trying again** (`car/second_try.py`). A car that is stuck drives back the way it came and tries again.
+
+Forwards, with real-car errors and the guard, the same 1,000 new lots (seeds 30,000-30,999):
+
+| Forwards | Parked | Touched a car |
+|---|---|---|
+| Guard only | 959 | 0 |
+| and finding the space | 982 | 0 |
+| and up to three tries | **989** | 0 |
+
+The rule is 990 of 1,000 on 3,000 lots, so this is not enough yet. The car had not evolved with the new
+parts. These lots were used to compare versions, so the final test needs other ones.
+
+**Sideways** (run `park-sideways-errors-20270101-144239`, 84 generations with guard, errors and space finder, no touches):
+97.4% parked on 2,000 new lots (seeds 30,000-31,999) with up to three tries, 0 touched a car. Why the others fail:
+
+- Not because of short spaces: the shortest fifth of the spaces failed in 15 of 400 lots, the longest in 13 of 400.
+- Few parked cars to measure from: 1.4% failed with both direct neighbours, 4.3% with one, 9.5% with none.
+  But refusing the unsure spaces only lowers the failures from 2.8% to about 2.2%, and refuses a third.
+- With the exact place given, 99.0% parked (1,000 lots, seeds 32,000-32,999), against 97.0% without.
+- The car stops crooked: up to 3.9 degrees in 90% of the lots, away from where it thinks the space is.
+  A car that stopped exactly there would be inside in 99.6% of the lots.
+
+So `configs/tune_parking.yaml` gives more points for standing exactly in the middle and straight. The rule stays the same.
+
+**The car judges by itself** whether it has parked, from where it believes the space is. Before, the simulator told
+it, which a real car does not have. With this stricter check, up to three tries, guard, errors and space finder,
+on 1,000 new lots (seeds 32,000-32,999):
+
+| Car | Parked | Touched a car |
+|---|---|---|
+| Forwards (`park-forwards-errors-20270101-133011`) | 983 | 0 |
+| Backwards (`park-backwards-errors-20270101-120008`, evolved without the guard) | 995 | 0 |
+| Sideways (`park-sideways-errors-20270101-163906`, fine-tuned) | 965 (without spare room) | 0 |
+
+Sideways was tested before the car had to leave 1 cm of room to every line, the other two after it. These lots compare
+versions. The test of the owner's rule needs 3,000 other ones.

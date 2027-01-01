@@ -3,6 +3,7 @@ seed: 0
 population: 240
 generations: 600
 lots_per_generation: 16
+hard_lots: 0                  # of these, lots in which many cars of earlier generations failed
 hidden: 12                    # neurons of the network
 initial_std: 0.3              # spread of the random weights in generation 0
 # The evolution adapts the spread by itself, but never beyond this. Without a limit it grew until nearly

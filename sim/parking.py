@@ -12,6 +12,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from car.config import CarConfig, DistanceRingConfig, ParkingConfig, ParkingErrorsConfig
+from car.space_finder import WantedSpaces
 from car.surround import PLACES_PER_SLICE, ring_zones, slice_rad
 from sim.obstacles import CAR_FRONT_M, CAR_HALF_WIDTH_M, CAR_REAR_M
 
@@ -256,6 +257,24 @@ def random_errors(
     )
 
 
+def told_spaces(lots: list[Lot], errors: Errors) -> WantedSpaces:
+    """What every car believes about its space before it has looked around."""
+    true = np.array([lot.goal for lot in lots])
+    goal = true + errors.goal
+    beside = np.array([lot.way == "sideways" for lot in lots])
+    half = [(lot.wanted.half_length_m, lot.wanted.half_width_m) for lot in lots]
+    length, width = 2 * np.array(half).T
+    sin = np.abs(np.sin(true[:, 2]))
+    return WantedSpaces(
+        middle=goal[:, :2] + CAR_MIDDLE_M * _directions(goal[:, 2]),
+        lane_rad=errors.goal[:, 2],  # the lane leads along x
+        slant_rad=true[:, 2],
+        side=np.array([float(lot.side) for lot in lots]),
+        pitch_m=np.where(beside, length, width / np.where(beside, 1.0, sin)),
+        beside=beside,
+    )
+
+
 class ParkingBatch:
     """Many cars, each in its own lot. Time moves for all of them together."""
 
@@ -354,19 +373,28 @@ class ParkingBatch:
         turn = np.remainder(places[:, 2] - self.heading + np.pi, 2 * np.pi) - np.pi
         return dx * cos + dy * sin, -dx * sin + dy * cos, turn
 
-    def in_space(self) -> np.ndarray:
-        """Whether the whole body is inside the wanted space and points the right way."""
-        forward, left, turn = self.goal_in_car_frame()
+    def believe(self, goal: np.ndarray) -> None:
+        """The cars now think that their goals are here: x, y and heading."""
+        self._believed_goal = goal
+
+    def in_space(self, believed: bool = False, spare_m: float = 0.0) -> np.ndarray:
+        """Whether the whole body is inside the wanted space and points the right way.
+
+        `believed`: whether the car thinks so. It does not know exactly where the space is.
+        `spare_m`: with so much room left to every line.
+        """
+        goal = self._believed_goal if believed else self._goal
+        turn = self.in_car_frame(goal)[2]
         cos, sin = np.abs(np.cos(turn)), np.abs(np.sin(turn))
         # The middle of the car, seen from the middle of the space
-        dx = self.x + CAR_MIDDLE_M * np.cos(self.heading) - self._space[:, 0]
-        dy = self.y + CAR_MIDDLE_M * np.sin(self.heading) - self._space[:, 1]
-        c, s = np.cos(self._goal[:, 2]), np.sin(self._goal[:, 2])
+        c, s = np.cos(goal[:, 2]), np.sin(goal[:, 2])
+        dx = self.x + CAR_MIDDLE_M * np.cos(self.heading) - (goal[:, 0] + CAR_MIDDLE_M * c)
+        dy = self.y + CAR_MIDDLE_M * np.sin(self.heading) - (goal[:, 1] + CAR_MIDDLE_M * s)
         along, across = np.abs(dx * c + dy * s), np.abs(-dx * s + dy * c)
         reach_along = CAR_HALF_LENGTH_M * cos + CAR_HALF_WIDTH_M * sin
         reach_across = CAR_HALF_LENGTH_M * sin + CAR_HALF_WIDTH_M * cos
-        inside = (along + reach_along <= self._space[:, 2]) & (
-            across + reach_across <= self._space[:, 3]
+        inside = (along + reach_along + spare_m <= self._space[:, 2]) & (
+            across + reach_across + spare_m <= self._space[:, 3]
         )
         return inside & (np.abs(turn) <= self._config.parked_angle_rad)
 

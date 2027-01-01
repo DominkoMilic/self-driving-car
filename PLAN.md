@@ -379,6 +379,18 @@ On a real car, the place of the wanted space must come from the sensors and the 
 - **Not parked:** at most 1 in 100, and always a safe stop.
 - **Refused:** before parking, the car measures the space and refuses it if it is too tight. How many it refuses is always reported, so that skipping lots cannot hide failures.
 
+### M9D. Project history on the web page (the owner's idea)
+
+Everything that was trained and evolved can be looked at later, each on its own page:
+
+1. **Overview:** a timeline of all milestones with what was tried, the result and a link to its page.
+2. **One page for every training and evolution:** its goal, what it started from, its settings, the curve over all generations or epochs, the test results, and some of its generations to replay. Runs that failed or were stopped are shown too, with the reason.
+3. **Compare:** choose two or more runs and see their curves and test results together.
+
+The numbers come from the files of the runs, never typed in by hand. Runs with different tests are not compared as if the tests were the same.
+
+**Accept when** every run named in `docs/LOG.md` has a page, its numbers agree with the log, and the page still loads quickly on a phone.
+
 ### M10. Supek cluster (only after the professor arranges access)
 
 The project does not depend on this. It is for the comparisons in M8 and later, larger models.

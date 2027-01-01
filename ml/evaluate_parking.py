@@ -12,15 +12,15 @@ import json
 import os
 from collections import Counter
 from concurrent.futures import ProcessPoolExecutor
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from multiprocessing import get_context
 from pathlib import Path
 
 import numpy as np
 
-from car.config import CONFIG_DIR, EvolveParkingConfig, ParkingConfig, load_config
+from car.config import CONFIG_DIR, ParkingConfig, load_config
 from ml.evaluate import record_test_use
-from ml.evolve_parking import FULL, drive_all
+from ml.evolve_parking import FULL, Setting, config_of, drive_all, setting_of
 from ml.park import ParkingRun
 from sim.parking import generate_lot
 
@@ -62,7 +62,7 @@ def summary(results: list[Result]) -> str:
 
 
 def choose(
-    run_dir: Path, way: str, hidden: int, pool: ProcessPoolExecutor, errors: bool, guarded: bool
+    run_dir: Path, way: str, hidden: int, pool: ProcessPoolExecutor, setting: Setting
 ) -> np.ndarray:
     """The car of the last generations that parks most often in the lots for choosing.
 
@@ -70,9 +70,7 @@ def choose(
     """
     best = np.load(run_dir / "best.npz")["weights"]
     candidates = best[-CANDIDATES:]
-    runs = drive_all(
-        candidates, list(CHOICE_LOTS), way, FULL, hidden, pool, errors=errors, guarded=guarded
-    )
+    runs = drive_all(candidates, list(CHOICE_LOTS), way, FULL, hidden, pool, setting=setting)
     parked = [sum(r.end == "parked" for r in car) for car in runs]
     times = [np.mean([r.time_s for r in car]) for car in runs]
     winner = min(range(len(runs)), key=lambda i: (-parked[i], times[i]))
@@ -90,8 +88,9 @@ def main() -> None:
     parser.add_argument("--errors", action="store_true", help="with the errors of a real car")
     args = parser.parse_args()
     info = json.loads((args.run / "config.json").read_text(encoding="utf-8"))
-    way, hidden = info["way"], EvolveParkingConfig(**info["evolve"]).hidden
-    guarded = info.get("guarded", False)  # runs from before the guard drive without it
+    way, hidden = info["way"], config_of(info).hidden
+    setting = setting_of(info)
+    driving = replace(setting, errors=args.errors)
     lots = FINAL_LOTS if args.final_test else VALIDATION_LOTS
     name = "-errors" if args.errors else ""
     first = np.load(args.run / "best.npz")["weights"][0]
@@ -100,14 +99,12 @@ def main() -> None:
         if chosen_file.exists():
             chosen = np.load(chosen_file)["weights"]
         else:
-            chosen = choose(args.run, way, hidden, pool, info.get("errors", False), guarded)
+            chosen = choose(args.run, way, hidden, pool, setting)
             np.savez_compressed(chosen_file, weights=chosen)
         if args.final_test:
             record_test_use(f"parking {way}{name}, {args.run.name}", args.final_test)
         pair = np.array([first, chosen])
-        runs = drive_all(
-            pair, list(lots), way, FULL, hidden, pool, errors=args.errors, guarded=guarded
-        )
+        runs = drive_all(pair, list(lots), way, FULL, hidden, pool, setting=driving)
     report = {}
     for label, car in zip(("generation 0", "chosen car"), runs, strict=True):
         results = results_of(car, lots, way)
