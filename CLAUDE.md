@@ -2,7 +2,7 @@
 
 The full brief is `PLAN.md`. Read it before writing code. Its section 2 rules always apply.
 
-**Current milestone:** M9C (evolving to park). M9A (surround sensing) and M9B (backwards) are done.
+**Current milestone:** M9C (evolving to park: forwards and backwards done, sideways open). M9A (surround sensing) and M9B (backwards) are done.
 Still open from M6: training on `mps`, on the owner's Mac.
 
 ## Commands
@@ -26,6 +26,7 @@ uv run python -m tools.build_replay                             # writes web/pub
 uv run python -m tools.build_obstacles runs/train-<time>/best.onnx   # obstacle drives for the page
 uv run python -m tools.lot_sheet                                # parking lots, runs/lot_sheet.png
 uv run python -m ml.evolve_parking --way forwards               # writes runs/park-forwards-<time>/
+uv run python -m ml.evolve_parking --way forwards --resume RUN  # continue a run that was stopped
 uv run python -m ml.evaluate_parking runs/park-forwards-<time>/ # parking test
 uv run python -m tools.build_parking runs/park-forwards-<time>/ # parking drives for the page
 

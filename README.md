@@ -96,8 +96,9 @@ uv run python -m ml.evolve_parking --way forwards                # writes runs/p
 uv run python -m ml.evaluate_parking runs/park-forwards-<time>/  # test in lots it never saw
 ```
 
-Cars with a tiny random network learn to park by evolution. They use the 12 distance sensors and the
-place of the wanted space, and control steering and speed.
+Cars with tiny random networks learn to park by evolution. They use the 12 distance sensors and the
+place of the wanted space, and control steering and speed. Measured in 50 lots that were used only
+once, after the evolution was finished: forwards 50 of 50, backwards 50 of 50. Sideways is open.
 
 ## Replay page
 
