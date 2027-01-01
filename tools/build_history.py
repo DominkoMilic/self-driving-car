@@ -145,6 +145,58 @@ def training(run_dir: Path, info: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def copying(run_dir: Path, info: dict[str, Any]) -> dict[str, Any]:
+    """The one network that learned to park from the finished car (ml/one_network.py)."""
+    lines = (run_dir / "rounds.jsonl").read_text(encoding="utf-8").splitlines()
+    rows = [json.loads(text) for text in lines]
+    parked = line("On lots for choosing", rows, lambda r: 100 * r["parked"] / r["accepted"])
+    error = line("On the examples it learned from", rows, lambda r: r["error"], 4)
+    return {
+        "kind": "training",
+        "way": None,
+        "unit": "Round",
+        "numbers": some(len(rows)),
+        "charts": [
+            {"id": "copied", "title": "Lots parked", "unit": "%", "lines": [parked]},
+            {"id": "difference", "title": "Average difference", "unit": "", "lines": [error]},
+        ],
+        "settings": [
+            ["Rounds", len(rows)],
+            ["Lots in a round", info["lots"]],
+            ["Examples to learn from", rows[-1]["examples"]],
+            ["Weights of the network", info["weights"]],
+        ],
+        "hours": round(info["seconds"] / 3600, 1),
+        "measure": "copying the parking car",
+    }
+
+
+def mixed_tests(run_dir: Path) -> list[dict[str, Any]]:
+    """Each test was driven by this network and by the finished car, in the same lots."""
+    tests = []
+    for path in sorted(run_dir.glob("test-*.json")):
+        both = read_json(path)
+        data, other = both["one network"], both["three networks"]
+        tests.append(
+            {
+                "id": f"mixed {data['first_lot']} {data['accepted']}",
+                "title": f"{data['accepted']:,} mixed lots that it accepted",
+                "good": data["parked"],
+                "total": data["accepted"],
+                "word": "parked",
+                "facts": [
+                    ["Touched a parked car", data["touched"]],
+                    ["Refused before parking", f"{data['refused']:,} of {data['lots']:,}"],
+                    [
+                        "The car with three networks",
+                        f"{other['parked']:,} of {other['accepted']:,}",
+                    ],
+                ],
+            }
+        )
+    return tests
+
+
 def track_test(path: Path) -> dict[str, Any]:
     data = read_json(path)
     changing, final = data.get("randomized", False), data["tracks_used"] == "final test"
@@ -222,13 +274,14 @@ def lot_tests(run_dir: Path) -> list[dict[str, Any]]:
 def numbers_of(words: dict[str, Any], runs: Path) -> dict[str, Any]:
     run_dir = runs / words["run"]
     info = read_json(run_dir / "config.json")
-    data = (evolution if "evolve" in info else training)(run_dir, info)
+    read = evolution if "evolve" in info else copying if "rounds" in info else training
+    data = read(run_dir, info)
     tests = [track_test(runs / name / "results.json") for name in words.get("tests", [])]
     return {
         **data,
         "date": date_of(run_dir),
         "commit": info["git_commit"].removesuffix("-dirty")[:7],
-        "tests": tests + (lot_tests(run_dir) if "way" in info else []),
+        "tests": tests + (lot_tests(run_dir) if "way" in info else []) + mixed_tests(run_dir),
     }
 
 

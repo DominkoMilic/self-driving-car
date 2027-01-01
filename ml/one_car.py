@@ -7,8 +7,8 @@ Usage: uv run python -m ml.one_car build FORWARDS_RUN BACKWARDS_RUN SIDEWAYS_RUN
        uv run python -m ml.one_car test --lots 35000 1000
        uv run python -m ml.one_car test --lots 50000 3000 --final-test "why"
 
-`build` writes models/parking_car.npz, `test` a report in runs/. It drives in lots with all kinds of spaces mixed, with
-the errors of a real car, and counts the lots that the car accepted.
+`build` writes models/parking_car.npz, `test` a report in runs/. The test drives in lots with all
+kinds of spaces mixed, with the errors of a real car, and counts the lots that the car accepted.
 """
 
 import argparse
@@ -16,6 +16,7 @@ import json
 import math
 import os
 from collections import Counter
+from collections.abc import Callable
 from concurrent.futures import Executor, ProcessPoolExecutor
 from dataclasses import dataclass
 from multiprocessing import get_context
@@ -37,7 +38,7 @@ from ml.dataset import git_commit
 from ml.evaluate import record_test_use
 from ml.evaluate_parking import FINAL_NEW_LOTS_FROM, NEW_LOTS_FROM
 from ml.evolve_parking import config_of
-from ml.park import ParkingRun, park_all
+from ml.park import ParkingRun, Policy, park_all
 from sim.parking import WAYS, Lot, generate_lot, parked_the_other_way, random_errors
 
 CAR_FILE = Path(__file__).resolve().parent.parent / "models" / "parking_car.npz"
@@ -49,13 +50,15 @@ CHUNK = 60  # lots that one process drives at once
 class OneCar:
     hidden: int
     networks: dict[str, np.ndarray]  # the weights for every way
+    # Gives the commands instead of these networks, made for every way. See ml/one_network.py
+    policy: Callable[[str, int], Policy] | None = None
 
     @classmethod
     def load(cls, path: Path = CAR_FILE) -> "OneCar":
         data = np.load(path)
         return cls(int(data["hidden"]), {way: data[way] for way in WAYS})
 
-    def park(self, lots: list[Lot], seeds: list[int]) -> list[ParkingRun]:
+    def park(self, lots: list[Lot], seeds: list[int], refuse: bool = True) -> list[ParkingRun]:
         """One drive in every lot. The lots must already be seen the way that the car chose."""
         runs: dict[int, ParkingRun] = {}
         for way in WAYS:
@@ -70,7 +73,8 @@ class OneCar:
                 guard=_config(ParkingGuardConfig),
                 finder=_config(SpaceFinderConfig),
                 tries=TRIES,
-                refuse=True,
+                refuse=refuse,
+                policy=self.policy(way, len(own)) if self.policy else None,
             )
             runs.update(zip(own, drives, strict=True))
         return [runs[i] for i in range(len(lots))]

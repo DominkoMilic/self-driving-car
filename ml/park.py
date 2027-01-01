@@ -21,6 +21,7 @@ gets mirrored inputs and its steering is mirrored back. It only has to learn one
 """
 
 import math
+from collections.abc import Callable
 from dataclasses import dataclass
 
 import numpy as np
@@ -54,6 +55,8 @@ DEAD_ZONE_MPS = 0.04  # slower commands mean standing still, as with a real moto
 
 
 Place = tuple[float, float, float]  # forward, left and turn, seen from the car
+# From the inputs, the number of the move and which cars still drive: mirrored steering, and speed
+Policy = Callable[[np.ndarray, np.ndarray, np.ndarray], tuple[np.ndarray, np.ndarray]]
 
 
 @dataclass(frozen=True)
@@ -156,6 +159,7 @@ def park_all(
     finder: SpaceFinderConfig | None = None,
     tries: int = 1,
     refuse: bool = False,
+    policy: Policy | None = None,
 ) -> list[ParkingRun]:
     """Row i of the weights drives in lot i, until it has parked, hits something or runs late.
 
@@ -171,6 +175,8 @@ def park_all(
 
     With `refuse`, a car that parks sideways does not reverse into a space that it could not measure
     well, see `SpaceFinder.measured`. It decides once. The other ways do not need this.
+
+    A `policy` gives the commands instead of the networks with these weights.
     """
     car = car or load_config(CarConfig, CONFIG_DIR / "car.yaml")
     ring = ring or load_config(DistanceRingConfig, CONFIG_DIR / "distance_ring.yaml")
@@ -235,7 +241,10 @@ def park_all(
         move = np.where(direction < 0, np.maximum(move, 1), move)
         goal = world.goal_in_car_frame(believed=True)
         inputs = network_inputs(spaces, steering, speed, goal, turned, side)
-        mirrored, speed = commands(weights, inputs, hidden, move)
+        if policy:
+            mirrored, speed = policy(inputs, move, moving)
+        else:
+            mirrored, speed = commands(weights, inputs, hidden, move)
         steering, speed = again.commands(-side * mirrored, speed)
         if guarding:
             steering, speed = guarding.limit(readings, steering, np.where(moving, speed, 0.0))
