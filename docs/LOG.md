@@ -560,3 +560,48 @@ place of the car's own camera. Cars have their real size.
 - The smoke is decoration. It marks where a car left the road.
 - Cars do not collide, because each one drove alone. Cars that overlap the followed one are shown
   transparent, and the driver's view hides the others.
+
+## Ring of distance sensors (2027-01-01)
+
+Requested by the owner, as a base for parking later. **Built:** 12 sensors on an ellipse around the
+body (`configs/distance_ring.yaml`, `RingSensor` in `sim/obstacles.py`) and `car/surround.py`, which
+works out how far the car can drive on its present curve before its body touches something. The
+safety layer itself is unchanged, it only gets a better distance.
+
+**Measured** (ONNX network, randomised conditions, one obstacle on each of 50 validation tracks)
+
+| Obstacle | Wanted | One front sensor | Ring |
+|---|---|---|---|
+| On straights | stop | 50 of 50 | **50 of 50** |
+| Random places, bends included | stop | 45 of 50 | **50 of 50** |
+| The same on 50 other tracks | stop | 46 of 50 | **50 of 50** |
+| 5 cm beside the road | drive past | 41 of 50 | **50 of 50** |
+| The same on 50 other tracks | drive past | not measured | **50 of 50** |
+
+**What failed and why:** with one distance per sensor, the ring stopped for 35 of 50 obstacles beside
+the road. A sensor covers 30 degrees and does not say where in it the obstacle is, so the worst
+place must be assumed. Sensors that measure several zones separately solve this:
+
+| Zones per sensor | Stops on the road | Drives past beside the road |
+|---|---|---|
+| 1 | 50 of 50 | 15 of 50 |
+| 2 | 50 of 50 | 45 of 50 |
+| **4** | 50 of 50 | 50 of 50 |
+| 8 | 50 of 50 | 50 of 50 |
+
+4 zones were chosen on the first 50 tracks and confirmed on the 50 others.
+
+**Decisions**
+- If any zone gives an invalid reading, the whole reading counts as invalid. Three in a row stop the
+  car. This is strict: one broken sensor stops the car.
+- `DistanceSensor.read` now gets the steering, because the free distance depends on the curve. One
+  stand-in object in `tests/test_safety.py` takes that argument now. No check was changed.
+- The single front sensor stays, to compare with (`tools.obstacle_test --front-sensor`).
+
+**Limits**
+- For the real car this needs 12 sensors with at least 4 zones each, or one rotating laser scanner.
+  Nothing was chosen or bought.
+- The corners of the body stick out of the ellipse. There, the free space is up to 6 cm less than
+  the reading. The path check accounts for this, but code for parking must do so too.
+- Sensors have no noise, and obstacles do not move. Only the path ahead is checked, because the car
+  cannot drive backwards yet.

@@ -141,7 +141,7 @@ class FakeCar:
         self._maybe_fail("camera")
         return Frame(np.zeros((2, 2, 3), dtype=np.uint8), t=1.0)
 
-    def read_distance(self) -> float:
+    def read_distance(self, steering: float) -> float:
         self._maybe_fail("sensor")
         return FAR_M
 

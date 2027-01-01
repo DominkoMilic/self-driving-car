@@ -30,6 +30,7 @@ from car.config import (
     CONFIG_DIR,
     CameraConfig,
     CarConfig,
+    DistanceRingConfig,
     DistanceSensorConfig,
     RandomizeConfig,
     SafetyConfig,
@@ -37,12 +38,13 @@ from car.config import (
     load_config,
 )
 from car.drive import control_step, safe_control_step
-from car.interfaces import Command, Frame
+from car.interfaces import Command, DistanceSensor, Frame
 from car.policy import Policy, load_network_policy
 from car.safety import SafetyLayer
+from car.surround import PathSensor
 from ml.dataset import SEED_RANGES, git_commit
 from sim.expert import Expert
-from sim.obstacles import RaySensor
+from sim.obstacles import RaySensor, RingSensor
 from sim.randomize import Conditions, randomize
 from sim.texture import world_to_texture
 from sim.track import generate_track
@@ -81,9 +83,14 @@ class Drive:
     center_error: list[float]
 
 
-def make_sensor(world: World) -> RaySensor:
-    config = load_config(DistanceSensorConfig, CONFIG_DIR / "distance_sensor.yaml")
-    return RaySensor(config, world.obstacles, lambda: world.state)
+def make_sensor(world: World, *, front_only: bool = False) -> DistanceSensor:
+    """The ring of sensors, or the single front sensor to compare with."""
+    if front_only:
+        config = load_config(DistanceSensorConfig, CONFIG_DIR / "distance_sensor.yaml")
+        return RaySensor(config, world.obstacles, lambda: world.state)
+    config = load_config(DistanceRingConfig, CONFIG_DIR / "distance_ring.yaml")
+    ring = RingSensor(config, world.obstacles, lambda: world.state)
+    return PathSensor(ring, config, nominal_conditions().car)
 
 
 def make_safety(world: World) -> SafetyLayer:

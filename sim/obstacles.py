@@ -7,7 +7,8 @@ from dataclasses import dataclass
 import cv2
 import numpy as np
 
-from car.config import CameraConfig, DistanceSensorConfig
+from car.config import CameraConfig, DistanceRingConfig, DistanceSensorConfig
+from car.surround import ring_zones, slice_rad
 from sim.camera import focal_length_px
 from sim.physics import CarState
 
@@ -46,7 +47,7 @@ def gap_m(obstacle: Obstacle, state: CarState) -> float:
 
 
 class RaySensor:
-    """Implements DistanceSensor: the nearest hit of a few rays spread over a cone."""
+    """One sensor on the front bumper. Implements DistanceSensor, but cannot look around bends."""
 
     def __init__(
         self,
@@ -59,17 +60,59 @@ class RaySensor:
         self._car_state = car_state
         self._angles = np.linspace(-config.beam_rad / 2, config.beam_rad / 2, config.rays)
 
-    def read(self) -> float:
+    def read(self, steering: float = 0.0) -> float:
         """Distance from the sensor in metres. The maximum range means nothing was seen."""
-        s, nearest = self._car_state(), self._config.max_range_m
-        for obstacle in self._obstacles:
-            forward, left = in_car_frame(obstacle, s.x_m, s.y_m, s.heading_rad)
-            forward -= self._config.forward_offset_m
-            for angle in self._angles:
-                hit = ray_hit_m(forward, left, obstacle.radius_m, angle)
-                if hit is not None:
-                    nearest = min(nearest, hit)
-        return nearest
+        c = self._config
+        place = (c.forward_offset_m, 0.0)
+        return nearest_hit_m(self._obstacles, self._car_state(), place, self._angles, c.max_range_m)
+
+
+class RingSensor:
+    """Implements DistanceRing. Each zone reports the nearest hit in its slice."""
+
+    def __init__(
+        self,
+        config: DistanceRingConfig,
+        obstacles: Sequence[Obstacle],
+        car_state: Callable[[], CarState],
+    ) -> None:
+        self._max_range_m = config.max_range_m
+        self._obstacles = obstacles
+        self._car_state = car_state
+        half = slice_rad(config) / 2
+        self._zones = [
+            (
+                (z.forward_m, z.left_m),
+                np.linspace(z.angle_rad - half, z.angle_rad + half, config.rays),
+            )
+            for z in ring_zones(config)
+        ]
+
+    def read(self) -> list[float]:
+        """Distances in metres. The maximum range means nothing was seen."""
+        state = self._car_state()
+        return [
+            nearest_hit_m(self._obstacles, state, place, angles, self._max_range_m)
+            for place, angles in self._zones
+        ]
+
+
+def nearest_hit_m(
+    obstacles: Sequence[Obstacle],
+    state: CarState,
+    place: tuple[float, float],
+    angles: Sequence[float],
+    max_range_m: float,
+) -> float:
+    """Shortest of several rays from one place on the car."""
+    nearest = max_range_m
+    for obstacle in obstacles:
+        forward, left = in_car_frame(obstacle, state.x_m, state.y_m, state.heading_rad)
+        for angle in angles:
+            hit = ray_hit_m(forward - place[0], left - place[1], obstacle.radius_m, angle)
+            if hit is not None:
+                nearest = min(nearest, hit)
+    return nearest
 
 
 def ray_hit_m(forward: float, left: float, radius: float, angle: float) -> float | None:

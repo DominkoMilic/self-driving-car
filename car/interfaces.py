@@ -4,6 +4,7 @@ Units are SI. The car frame has x forward and y left, with its origin at the
 centre of the rear axle. Positive steering means left.
 """
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Protocol
 
@@ -32,7 +33,20 @@ class Actuator(Protocol):
     def stop(self) -> None: ...
 
 
+class DistanceRing(Protocol):
+    def read(self) -> Sequence[float | None]:
+        """Distances in metres all around the car, None for an invalid reading.
+
+        The sensor that looks ahead comes first and the others follow counter-clockwise. A sensor
+        with several zones gives one value per zone, also counter-clockwise.
+        """
+        ...
+
+
 class DistanceSensor(Protocol):
-    def read(self) -> float | None:
-        """Return the distance in metres, or None for an invalid reading."""
+    def read(self, steering: float) -> float | None:
+        """Return the free distance ahead of a car that steers like this, in metres.
+
+        None means that the reading is invalid.
+        """
         ...
