@@ -19,7 +19,7 @@ import time
 from collections import Counter
 from collections.abc import Mapping
 from concurrent.futures import Executor, ProcessPoolExecutor
-from dataclasses import asdict, replace
+from dataclasses import asdict, dataclass, replace
 from functools import cache
 from multiprocessing import get_context
 from pathlib import Path
@@ -32,6 +32,7 @@ from car.config import (
     ParkingConfig,
     ParkingErrorsConfig,
     ParkingGuardConfig,
+    SpaceFinderConfig,
     load_config,
 )
 from ml.dataset import git_commit
@@ -51,6 +52,25 @@ CHUNK = 160  # drives that one process calculates together
 @cache
 def kind_of(seed: int, way: str) -> str:
     return generate_lot(seed, way, load_config(ParkingConfig, CONFIG_DIR / "parking.yaml")).kind
+
+
+@dataclass(frozen=True)
+class Setting:
+    """How a car drives: with the errors of a real car or not, and with what help."""
+
+    errors: bool = False
+    guard: bool = False  # car/parking_guard.py
+    finder: bool = False  # car/space_finder.py, only useful with errors
+
+
+PERFECT = Setting()
+
+
+def setting_of(info: dict) -> Setting:
+    """From the `config.json` of a run. Older runs have other names, or drove without help."""
+    if "setting" in info:
+        return Setting(**info["setting"])
+    return Setting(info.get("errors", False), info.get("guarded", False))
 
 
 def lots_for(generation: int, way: str, config: EvolveParkingConfig) -> list[int]:
@@ -76,8 +96,7 @@ def _drive(
     way: str,
     difficulty: Difficulty,
     hidden: int,
-    errors: bool,
-    guarded: bool,
+    setting: Setting,
 ) -> list[ParkingRun]:
     config = load_config(ParkingConfig, CONFIG_DIR / "parking.yaml")
     own = [difficulty[0 if whole else 1] for whole in whole_ways]
@@ -85,13 +104,18 @@ def _drive(
         generate_lot(seed, way, config, *rest)
         for seed, *rest in zip(seeds, own, whole_ways, strict=True)
     ]
-    guard = load_config(ParkingGuardConfig, CONFIG_DIR / "parking_guard.yaml") if guarded else None
-    if not errors:
-        return park_all(weights, lots, hidden, guard=guard)
+    guard = load_config(ParkingGuardConfig, CONFIG_DIR / "parking_guard.yaml")
+    finder = load_config(SpaceFinderConfig, CONFIG_DIR / "space_finder.yaml")
     ranges = load_config(ParkingErrorsConfig, CONFIG_DIR / "parking_errors.yaml")
-    # The errors grow with the difficulty
-    wrong = random_errors(seeds, ranges, np.array(own))
-    return park_all(weights, lots, hidden, errors=wrong, guard=guard)
+    return park_all(
+        weights,
+        lots,
+        hidden,
+        # The errors grow with the difficulty
+        errors=random_errors(seeds, ranges, np.array(own)) if setting.errors else None,
+        guard=guard if setting.guard else None,
+        finder=finder if setting.finder else None,
+    )
 
 
 def drive_all(
@@ -102,8 +126,7 @@ def drive_all(
     hidden: int,
     pool: Executor,
     whole: list[bool] | None = None,
-    errors: bool = False,
-    guarded: bool = False,
+    setting: Setting = PERFECT,
 ) -> list[list[ParkingRun]]:
     """Every car parks in every lot. `whole` lots start at the beginning of the way."""
     weights = np.repeat(population, len(seeds), axis=0)
@@ -118,8 +141,7 @@ def drive_all(
             way,
             difficulty,
             hidden,
-            errors,
-            guarded,
+            setting,
         )
         for i in range(0, len(every), CHUNK)
     ]
@@ -239,8 +261,7 @@ def evolve(
     way: str,
     run_dir: Path,
     workers: int | None = None,
-    errors: bool = False,
-    guarded: bool = True,
+    setting: Setting = PERFECT,
     start_from: Path | None = None,
     start_difficulty: float = 0.0,
 ) -> list[dict[str, float]]:
@@ -252,8 +273,7 @@ def evolve(
     limit = load_config(ParkingConfig, CONFIG_DIR / "parking.yaml").time_limit_s
     info = {
         "way": way,
-        "errors": errors,
-        "guarded": guarded,
+        "setting": asdict(setting),
         "start_from": str(start_from) if start_from else None,
         "evolve": asdict(config),
         "weights": weight_count(config.hidden, NETWORKS[way]),
@@ -283,7 +303,7 @@ def evolve(
             seeds = lots_for(generation, way, config)
             whole = whole_ways(difficulty, config)
             runs = drive_all(
-                population, seeds, way, difficulty, config.hidden, pool, whole, errors, guarded
+                population, seeds, way, difficulty, config.hidden, pool, whole, setting
             )
             every = scores_of([run for car in runs for run in car], config, limit)
             scores = every.reshape(len(runs), -1).mean(axis=1)
@@ -361,15 +381,13 @@ def main() -> None:
         same = replace(config, generations=old.generations, near_until=old.near_until)
         if same != old or info["way"] != args.way:
             raise SystemExit("only `generations` and `near_until` may differ from the old run")
-        errors, guarded = info.get("errors", False), info.get("guarded", False)
         source = info.get("start_from")
         evolve(
             config,
             args.way,
             args.resume,
             args.workers,
-            errors,
-            guarded,
+            setting_of(info),
             start_from=Path(source) if source else None,
         )
         return
@@ -383,7 +401,7 @@ def main() -> None:
         args.way,
         run_dir,
         args.workers,
-        args.errors,
+        Setting(args.errors, guard=True, finder=args.errors),
         start_from=args.start_from,
         start_difficulty=args.start_difficulty,
     )

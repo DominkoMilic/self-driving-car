@@ -187,6 +187,22 @@ class ParkingGuardConfig:
 
 
 @dataclass(frozen=True)
+class SpaceFinderConfig:
+    cell_m: float
+    reach_m: float
+    certain_m: float
+    free_looks: int
+    free_share: float
+    most_wrong_m: float
+    taken_within_m: float
+    end_missed_m: float
+    told_m: float
+    told_turn_rad: float
+    neighbour_m: float
+    slanted_m: float
+
+
+@dataclass(frozen=True)
 class ParkingErrorsConfig:
     place_error_m: float
     place_error_turn_rad: float

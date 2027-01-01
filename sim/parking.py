@@ -12,6 +12,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from car.config import CarConfig, DistanceRingConfig, ParkingConfig, ParkingErrorsConfig
+from car.space_finder import WantedSpaces
 from car.surround import PLACES_PER_SLICE, ring_zones, slice_rad
 from sim.obstacles import CAR_FRONT_M, CAR_HALF_WIDTH_M, CAR_REAR_M
 
@@ -256,6 +257,24 @@ def random_errors(
     )
 
 
+def told_spaces(lots: list[Lot], errors: Errors) -> WantedSpaces:
+    """What every car believes about its space before it has looked around."""
+    true = np.array([lot.goal for lot in lots])
+    goal = true + errors.goal
+    beside = np.array([lot.way == "sideways" for lot in lots])
+    half = [(lot.wanted.half_length_m, lot.wanted.half_width_m) for lot in lots]
+    length, width = 2 * np.array(half).T
+    sin = np.abs(np.sin(true[:, 2]))
+    return WantedSpaces(
+        middle=goal[:, :2] + CAR_MIDDLE_M * _directions(goal[:, 2]),
+        lane_rad=errors.goal[:, 2],  # the lane leads along x
+        slant_rad=true[:, 2],
+        side=np.array([float(lot.side) for lot in lots]),
+        pitch_m=np.where(beside, length, width / np.where(beside, 1.0, sin)),
+        beside=beside,
+    )
+
+
 class ParkingBatch:
     """Many cars, each in its own lot. Time moves for all of them together."""
 
@@ -353,6 +372,10 @@ class ParkingBatch:
         cos, sin = np.cos(self.heading), np.sin(self.heading)
         turn = np.remainder(places[:, 2] - self.heading + np.pi, 2 * np.pi) - np.pi
         return dx * cos + dy * sin, -dx * sin + dy * cos, turn
+
+    def believe(self, goal: np.ndarray) -> None:
+        """The cars now think that their goals are here: x, y and heading."""
+        self._believed_goal = goal
 
     def in_space(self) -> np.ndarray:
         """Whether the whole body is inside the wanted space and points the right way."""

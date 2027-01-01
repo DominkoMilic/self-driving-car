@@ -28,7 +28,7 @@ from car.config import (
     ParkingConfig,
     load_config,
 )
-from ml.evolve_parking import FULL, drive_all
+from ml.evolve_parking import FULL, drive_all, setting_of
 from ml.park import ParkingRun, score
 from sim.parking import Box, Lot, generate_lot
 from tools.build_replay import HEADING_STEP_RAD, OUTPUT, STEERING_STEPS, Steps
@@ -111,7 +111,7 @@ def build(run_dir: Path, output: Path) -> None:
     best_weights = np.load(run_dir / "best.npz")["weights"]
     recorder = Recorder(way, config, parking.time_limit_s)
     numbers = shown_generations(len(stats))
-    extra = {"errors": info.get("errors", False), "guarded": info.get("guarded", False)}
+    setting = setting_of(info)
     generations, showcase = [], []
     with ProcessPoolExecutor(os.cpu_count(), mp_context=get_context("spawn")) as pool:
         for g in numbers:
@@ -125,7 +125,7 @@ def build(run_dir: Path, output: Path) -> None:
                 FULL,
                 config.hidden,
                 pool,
-                **extra,
+                setting=setting,
             )
             entries = [
                 {**recorder.entry(own), "parents": [], "number": i}
@@ -133,7 +133,13 @@ def build(run_dir: Path, output: Path) -> None:
             ]
             generations.append({"cars": entries, "expert": []})
             best_runs = drive_all(
-                population[best : best + 1], SHOWCASE_LOTS, way, FULL, config.hidden, pool, **extra
+                population[best : best + 1],
+                SHOWCASE_LOTS,
+                way,
+                FULL,
+                config.hidden,
+                pool,
+                setting=setting,
             )
             showcase.append(recorder.entry(best_runs[0]))
 

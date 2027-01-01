@@ -32,11 +32,13 @@ from car.config import (
     EvolveParkingConfig,
     ParkingConfig,
     ParkingGuardConfig,
+    SpaceFinderConfig,
     load_config,
 )
 from car.parking_guard import ParkingGuard
+from car.space_finder import SpaceFinder
 from ml.shortest_way import shortest_way_m
-from sim.parking import SEEN_M, Errors, Lot, ParkingBatch
+from sim.parking import CAR_MIDDLE_M, SEEN_M, Errors, Lot, ParkingBatch, told_spaces
 
 NEAR_M = 0.5
 INPUTS = 20
@@ -46,6 +48,7 @@ FINE_M = 0.1  # within about this distance the network sees the place of the goa
 TURN_EARLIER_M = 0.1  # a car may change direction this far before the ideal place
 AWAY_M = 1.0  # a car this much farther from its goal than at the start has left the lot
 STUCK_S = 1.5  # a car that stood still this long gets the same inputs again and never moves on
+FIND_EVERY = 2  # control periods between two looks for the space, to save time
 DEAD_ZONE_MPS = 0.04  # slower commands mean standing still, as with a real motor
 
 
@@ -148,10 +151,12 @@ def park_all(
     config: ParkingConfig | None = None,
     errors: Errors | None = None,
     guard: ParkingGuardConfig | None = None,
+    finder: SpaceFinderConfig | None = None,
 ) -> list[ParkingRun]:
     """Row i of the weights drives in lot i, until it has parked, hits something or runs late.
 
-    With a `guard`, it cannot drive faster than car/parking_guard.py allows.
+    With a `guard`, it cannot drive faster than car/parking_guard.py allows. With a `finder` too, it
+    corrects its wrong idea of where the space is, see car/space_finder.py.
     """
     car = car or load_config(CarConfig, CONFIG_DIR / "car.yaml")
     ring = ring or load_config(DistanceRingConfig, CONFIG_DIR / "distance_ring.yaml")
@@ -165,6 +170,10 @@ def park_all(
         delay = np.rint(errors.delay_s * car.control_rate_hz).astype(int)
         rngs = [np.random.default_rng([lot.seed, 12]) for lot in lots]
     guarding = ParkingGuard(count, guard, ring, car, world.steer, world.speed) if guard else None
+    finding = None
+    if guarding and finder and errors:
+        finding = SpaceFinder(told_spaces(lots, errors), finder, ring)
+        told_goal = np.array([lot.goal for lot in lots]) + errors.goal
     sent = [(steering, speed)] * (1 + int(delay.max()))  # the newest command first
     everyone = np.arange(count)
     steps = np.zeros(count, dtype=int)
@@ -180,7 +189,7 @@ def park_all(
     first_goal = world.goal_in_car_frame()
     first = distance_to_goal(first_goal)
     log: dict[str, list[np.ndarray]] = {k: [] for k in ("x", "y", "heading", "steering", "spaces")}
-    for _ in range(round(config.time_limit_s * car.control_rate_hz)):
+    for step in range(round(config.time_limit_s * car.control_rate_hz)):
         if not moving.any():
             break
         if guarding:
@@ -189,6 +198,9 @@ def park_all(
                 noise = np.stack([rng.standard_normal(readings.shape[1]) for rng in rngs])
                 noisy = np.maximum(readings + errors.sensor_noise_m[:, None] * noise, 0.0)
                 readings = np.where(readings < SEEN_M, np.minimum(noisy, SEEN_M), readings)
+            if finding and step % FIND_EVERY == 0:
+                finding.look(readings, world.x, world.y, world.heading, moving)
+                world.believe(finding.found(told_goal, CAR_MIDDLE_M))
             readings = guarding.smooth(readings)
             spaces = np.full((count, ring.sensors), SEEN_M)
             spaces[moving] = world.spaces(readings[moving])
