@@ -88,6 +88,18 @@ class RandomizeConfig:
 
 
 @dataclass(frozen=True)
+class SafetyConfig:
+    max_speed_mps: float
+    max_steering_rate_per_s: float
+    margin_m: float
+    delay_s: float
+    braking_mps2: float
+    speed_memory_s: float
+    max_frame_age_s: float
+    max_invalid_readings: int
+
+
+@dataclass(frozen=True)
 class TrainConfig:
     seed: int
     width: float

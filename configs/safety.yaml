@@ -1,0 +1,12 @@
+# Limits of the safety layer (M9). Assumed values for the simulated car. Measure in M11.
+max_speed_mps: 1.2
+max_steering_rate_per_s: 10.0   # 1 = from straight to full lock. The network needs up to 8.4.
+
+# Stop if distance < margin + v * delay + v^2 / (2 * braking)
+margin_m: 0.15
+delay_s: 0.20                   # one control period (0.05) + the longest command delay (0.15)
+braking_mps2: 2.0
+speed_memory_s: 1.0             # v is the highest speed commanded in this time
+
+max_frame_age_s: 0.20
+max_invalid_readings: 3         # stop at this many invalid distance readings in a row
