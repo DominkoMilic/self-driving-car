@@ -340,6 +340,35 @@ Add simple obstacles and a ray-based distance sensor to the simulator.
 
 **Accept when:** ONNX and PyTorch outputs differ by less than 1e-4 on 500 images, every safety rule has its own test, the car stops before 50 of 50 obstacles placed on straights, and the ONNX model repeats the M8 driving result.
 
+### M9A. Surround sensing (added at the owner's request)
+
+1. The 12 distance sensors overlap, so that no direction is left unmeasured.
+2. From their readings, calculate the free space between the car's **body** and the nearest object, for every sensor.
+3. Like the parking aid of a real car, turn that distance into 5 warning levels per sensor. The levels are limits in `configs/distance_ring.yaml`.
+4. The replay page shows the levels around the car. The newest level blinks, faster when closer. It can be switched off.
+
+**Accept when:**
+- an object 2 cm wide is seen in all 360 directions (1 degree steps) at 5 cm, 10 cm, 50 cm and 1 m from the body
+- the free space is never more than 1 cm too large and at most 5 cm too small, on 1,000 random places up to 50 cm from the body
+- the stop tests give at least the results of the ring without overlap: 50 of 50 on straights, at random places, and driving past obstacles beside the road
+- owner check: the levels are easy to understand on the page
+
+### M9B. Driving backwards
+
+1. Allow negative speed in `Command`, the physics and the safety layer. This changes the convention "speed is never negative" in section 5.
+2. The safety layer checks the curve behind the car in the same way as the one ahead.
+
+**Accept when:** the turning circle backwards is within 2% of the calculated one, every safety rule also passes its test backwards, and the car stops before 50 of 50 obstacles behind it.
+
+### M9C. Parking
+
+1. Random parking spaces between two obstacles, beside a straight road: along the road first, then at a right angle to it.
+2. The car drives past, measures the spaces with the ring, and chooses the first one that is long enough.
+3. A planner calculates the way into the space and follows it. No neural network at first: the simple way comes first and is the standard for later ones.
+4. Record the drives for the replay page.
+
+**Accept when:** on 50 random spaces that were not used during development, the car parks in at least 45 without touching anything, ends completely inside the space and within 10 degrees of its direction, and never tries a space that is too small.
+
 ### M10. Supek cluster (only after the professor arranges access)
 
 The project does not depend on this. It is for the comparisons in M8 and later, larger models.
