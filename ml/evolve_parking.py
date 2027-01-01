@@ -37,6 +37,7 @@ TRAINING_LOTS = 10_000  # seeds below this number. The tests use higher ones.
 # it starts nearer: (whole way, near)
 Difficulty = tuple[float, float]
 FULL: Difficulty = (1.0, 1.0)
+NETWORKS = {"forwards": 2, "backwards": 2, "sideways": 3}  # one for every move, see ml/park.py
 CHUNK = 160  # drives that one process calculates together
 
 
@@ -141,9 +142,9 @@ class Evolution:
     hand-tuned size of the random changes, unlike ml/evolve.py.
     """
 
-    def __init__(self, config: EvolveParkingConfig) -> None:
+    def __init__(self, config: EvolveParkingConfig, networks: int = 2) -> None:
         self._config = config
-        n = weight_count(config.hidden)
+        n = weight_count(config.hidden, networks)
         children = config.population - 1
         better = children // 2
         shares = math.log(better + 0.5) - np.log(np.arange(1, better + 1))
@@ -222,11 +223,11 @@ def evolve(
     info = {
         "way": way,
         "evolve": asdict(config),
-        "weights": weight_count(config.hidden),
+        "weights": weight_count(config.hidden, NETWORKS[way]),
         "git_commit": git_commit(),
     }
     (run_dir / "config.json").write_text(json.dumps(info, indent=2) + "\n", encoding="utf-8")
-    evolution = Evolution(config)
+    evolution = Evolution(config, NETWORKS[way])
     difficulty: Difficulty = (0.0, 0.0)
     stats: list[dict[str, float]] = []
     best: list[np.ndarray] = []
@@ -315,7 +316,8 @@ def main() -> None:
         evolve(config, args.way, args.resume, args.workers)
         return
     run_dir = args.runs_dir / time.strftime(f"park-{args.way}-%Y%m%d-%H%M%S")
-    print(f"{run_dir}: {config.population} cars with {weight_count(config.hidden)} weights each")
+    weights = weight_count(config.hidden, NETWORKS[args.way])
+    print(f"{run_dir}: {config.population} cars with {weights} weights each")
     evolve(config, args.way, run_dir, args.workers)
 
 

@@ -190,23 +190,38 @@ def test_lots_get_harder_only_after_success(tmp_path: Path) -> None:
     assert [s["near_difficulty"] for s in stats] == pytest.approx([0.0, 0.02, 0.04])
 
 
-def test_cars_with_one_network_use_it_all_the_time() -> None:
+def test_every_move_has_its_network_and_the_last_one_does_the_rest() -> None:
     hidden = CONFIG.hidden
-    old = cars(6)[:, : one_network(hidden)]
-    inputs = np.random.default_rng(1).normal(0, 1, (6, INPUTS))
-    over = np.array([True, False] * 3)
-    for a, b in zip(
-        commands(old, inputs, hidden, over),
-        commands(np.hstack([old, old]), inputs, hidden, over),
-        strict=True,
-    ):
-        np.testing.assert_array_equal(a, b)
-    # And with two different ones, the first drive decides which of them it is
-    both = cars(6)
-    steering, _ = commands(both, inputs, hidden, over)
-    first, _ = commands(both[:, : one_network(hidden)], inputs, hidden, over)
-    second, _ = commands(both[:, one_network(hidden) :], inputs, hidden, over)
-    np.testing.assert_array_equal(steering, np.where(over, second, first))
+    three = np.random.default_rng(0).normal(0, 0.5, (5, weight_count(hidden, 3)))
+    inputs = np.random.default_rng(1).normal(0, 1, (5, INPUTS))
+    move = np.array([0, 1, 2, 3, 9])
+    steering, _ = commands(three, inputs, hidden, move)
+    one = one_network(hidden)
+    for car, network in enumerate([0, 1, 2, 2, 2]):
+        own = three[car : car + 1, network * one : (network + 1) * one]  # an old car has just one
+        for any_move in (0, 1, 5):
+            alone, _ = commands(own, inputs[car : car + 1], hidden, np.array([any_move]))
+            assert alone[0] == steering[car]
+
+
+def test_the_network_changes_when_the_car_stops_or_turns_back() -> None:
+    """Three simple networks: forwards to a place, backwards to another one, and then forwards."""
+    one, beside = one_network(1), 15
+    weights = np.zeros((1, 3 * one))
+    for network, (slope, place) in enumerate([(20.0, 0.2), (20.0, -0.2), (20.0, 0.0)]):
+        weights[0, network * one + beside] = slope
+        weights[0, network * one + INPUTS] = slope * place
+        weights[0, network * one + INPUTS + 2] = 2.0
+    lot = next(
+        lot
+        for seed in range(20)
+        if (lot := generate_lot(seed, "backwards", PARKING)).kind == "right angle"
+    )
+    empty = dataclasses.replace(lot, parked=[])
+    x = park_all(weights, [empty], 1)[0].x - lot.goal[0]
+    far = int(np.argmax(x))
+    back = far + int(np.argmin(x[far:]))
+    assert x[far] > 0.1 and x[back] < -0.1 and x[-1] > x[back] + 0.1
 
 
 def test_a_car_can_first_drive_forwards_and_then_only_backwards() -> None:
