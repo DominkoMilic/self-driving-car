@@ -12,7 +12,7 @@ max_std: 0.2
 # have reached the difficulty `near_until`, the car starts at the beginning of the way in every second
 # lot. These lots start easy again. Each group gets `difficulty_step` harder after every generation in
 # which car 0, the middle of the population, parked in at least this part of it. 1 is full difficulty.
-near_until: 0.6
+near_until: 0.45
 difficulty_step: 0.02
 harder_when_parked: 0.75
 
