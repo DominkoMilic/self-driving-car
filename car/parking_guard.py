@@ -72,11 +72,16 @@ class ParkingGuard:
 
     def moved(self, forward: np.ndarray, left: np.ndarray, turned: np.ndarray) -> None:
         """Tell how far every car has driven since the last reading, seen from where it was."""
-        cos, sin = np.cos(turned)[:, None, None], np.sin(turned)[:, None, None]
-        x = self._memory[..., 0] - forward[:, None, None]
-        y = self._memory[..., 1] - left[:, None, None]
-        self._memory = np.stack([x * cos + y * sin, -x * sin + y * cos], axis=-1)
-        self._driven_m = self._driven_m + np.hypot(forward, left)
+        some = np.flatnonzero(
+            (forward != 0) | (left != 0) | (turned != 0)
+        )  # the others stand still
+        memory = self._memory[some]
+        cos, sin = np.cos(turned[some])[:, None, None], np.sin(turned[some])[:, None, None]
+        x = memory[..., 0] - forward[some, None, None]
+        y = memory[..., 1] - left[some, None, None]
+        memory[..., 0], memory[..., 1] = x * cos + y * sin, y * cos - x * sin
+        self._memory[some] = memory
+        self._driven_m[some] += np.hypot(forward[some], left[some])
 
     def _remember(self, smooth: np.ndarray) -> None:
         """Of every zone, the place that is nearest to the body, if it is close."""
