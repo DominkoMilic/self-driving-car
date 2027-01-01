@@ -1,9 +1,12 @@
 import * as THREE from "three";
 import { OBSTACLE_COLOUR, rayColour, type Ray } from "./obstacles.ts";
+import { aidBands, isLit, LEVEL_COLOURS, type Warning } from "./parking-aid.ts";
 import type { Point } from "./track.ts";
+import type { ObstacleMeta } from "./types.ts";
 
 /** Height of the sensors above the floor. */
 const RAY_HEIGHT_M = 0.035;
+const LEVEL_HEIGHT_M = 0.01;
 
 /** The cylinders of sim/obstacles.py. */
 export function buildObstacles(places: Point[], radius: number, height: number): THREE.Group {
@@ -46,5 +49,32 @@ export class RayFan extends THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMate
     });
     this.geometry.setDrawRange(0, 3 * rays.length);
     position.needsUpdate = color.needsUpdate = true;
+  }
+}
+
+/** The distance levels around one car, lying on the floor. */
+export class LevelRing extends THREE.Group {
+  private readonly bands: THREE.Mesh[][];
+
+  constructor(aid: ObstacleMeta["aid"]) {
+    super();
+    const materials = LEVEL_COLOURS.map(
+      (color) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.85, toneMapped: false }),
+    );
+    this.bands = aidBands(aid).map((outlines) =>
+      outlines.map((outline, i) => {
+        const shape = new THREE.Shape(outline.map(([x, y]) => new THREE.Vector2(x, y)));
+        const band = new THREE.Mesh(new THREE.ShapeGeometry(shape), materials[i]);
+        band.position.z = LEVEL_HEIGHT_M;
+        this.add(band);
+        return band;
+      }),
+    );
+  }
+
+  update(warnings: Warning[], clock: number): void {
+    this.bands.forEach((bands, sensor) => {
+      bands.forEach((band, i) => (band.visible = isLit(i + 1, warnings[sensor]?.level ?? 0, clock)));
+    });
   }
 }

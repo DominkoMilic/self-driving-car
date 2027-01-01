@@ -626,3 +626,33 @@ the top view and in 3D, the obstacles also in the camera view.
 Obstacles are placed by fixed random seeds, and the first recording was kept. A test compares every
 7th step of the drawn rays with the obstacle positions. Used on desktop and phone sizes in Chromium
 without errors.
+
+## M9A Surround sensing (2027-01-01)
+
+**Changed**
+- Every sensor now sees 60 degrees in 8 zones, so neighbours overlap by half (96 readings, before 48).
+- The simulated sensors calculate the nearest point in each zone exactly. Before, 5 single rays per
+  zone could miss thin objects that a real sensor would see.
+- `free_space_m` turns the readings into the free space from the **body** for each sensor, and
+  `warning_level` into levels 1 to 5, starting at 50, 35, 25, 15 and 8 cm.
+- The replay page shows the levels around the car and on a display with centimetres. The newest level
+  blinks. A "Slow approach" (0.1 m/s, not part of any result) shows all five levels.
+
+**Results**
+
+| Check | Target | Result |
+|---|---|---|
+| 2 cm object at 5, 10, 50, 100 cm | seen in all 360 directions | 360 of 360 at every distance |
+| Free space, 1,000 random places, obstacles of 16 cm as in all tests | -5 to +1 cm | -1.8 to +0.3 cm |
+| The same with random widths from 2 to 16 cm | -5 to +1 cm | 999 of 1,000. One was not seen at all |
+| Stops, on straights / at random places | 50 of 50 | 50 of 50 / 50 of 50, and the same on 50 other tracks |
+| Drives past obstacles beside the road | 50 of 50 | 50 of 50, and the same on 50 other tracks |
+| Levels are easy to understand | owner check | open |
+
+**Known problem**
+- There is a small blind spot at the four corners of the body. An object 2 cm wide can be missed there
+  up to about 5 cm from the body, one 4 cm wide up to about 2 cm. Objects 8 cm wide were always seen.
+  The target did not say how wide the objects are, so both results are in the table. 16 sensors, or 12
+  that see 90 degrees, had no miss in the same 1,000 places.
+- The sensors have no noise. A real one is not accurate to 1 cm, and many cannot measure below a few
+  centimetres, so level 5 may have to start earlier on the real car.

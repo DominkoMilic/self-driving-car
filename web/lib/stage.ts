@@ -5,9 +5,10 @@ import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { CarSet } from "./car-set.ts";
 import { buildGround, buildTrail, disposeAll } from "./ground.ts";
 import { obstaclesOf, raysOf, type Layers } from "./obstacles.ts";
+import { warningsOf } from "./parking-aid.ts";
 import { CAR_COLOUR, type Scene } from "./player.ts";
 import type { Pose, Replay } from "./replay.ts";
-import { buildObstacles, RayFan } from "./sensor-view.ts";
+import { buildObstacles, LevelRing, RayFan } from "./sensor-view.ts";
 import { Smoke } from "./smoke.ts";
 import { failed } from "./types.ts";
 
@@ -52,6 +53,7 @@ export class Stage {
   private smoke: Smoke | null = null;
   private obstacles = new THREE.Group();
   private rays: RayFan | null = null;
+  private levels: LevelRing[] = [];
   private poses: Pose[] = [];
 
   private mode: CameraMode | null = null;
@@ -98,6 +100,13 @@ export class Stage {
     if (layers.rays) {
       this.rays!.update(scene.items.flatMap(({ drive }) => raysOf(this.replay, drive, time)));
     }
+    this.levels.forEach((ring, i) => {
+      ring.visible = layers.levels;
+      const { x, y, heading } = this.poses[i];
+      ring.position.set(x, y, 0);
+      ring.rotation.z = heading;
+      ring.update(warningsOf(this.replay, scene.items[i].drive, time), clock);
+    });
     this.moveCamera(mode, followed, elapsed);
     this.placeLabels(mode, followed);
     this.renderer.render(this.world, this.camera);
@@ -129,7 +138,9 @@ export class Stage {
     this.obstacles = buildObstacles(obstaclesOf(this.replay, scene), size.radius, size.height);
     const zones = scene.items.map(({ drive }) => this.replay.setupOf(drive)?.zones.length ?? 0);
     this.rays = new RayFan(zones.reduce((sum, n) => sum + n, 0));
-    this.content.add(this.obstacles, this.rays);
+    const aid = scene.items.some(({ drive }) => this.replay.setupOf(drive)) && this.replay.obstacles?.meta.aid;
+    this.levels = aid ? scene.items.map(() => new LevelRing(aid)) : [];
+    this.content.add(this.obstacles, this.rays, ...this.levels);
 
     for (const item of scene.items) {
       const colour = item.colour === CAR_COLOUR ? WHITE : item.colour;

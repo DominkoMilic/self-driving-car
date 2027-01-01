@@ -8,6 +8,8 @@ import type { Replay } from "@/lib/replay.ts";
 import { useWidth } from "./use-width";
 
 const MAX_CANVAS = 1400;
+/** Keeps the distance levels blinking while the playback is paused. */
+const BLINK_CHECK_MS = 50;
 const CLICK_RADIUS_M = 0.4;
 
 type Props = {
@@ -27,7 +29,13 @@ export function TrackMap({ replay, scene, time, layers, onCar }: Props) {
     if (!element || !width) return;
     const size = Math.round(Math.min(width * window.devicePixelRatio, MAX_CANVAS));
     if (element.width !== size) element.width = element.height = size;
-    drawMap(element.getContext("2d")!, replay, scene, time, size / width, layers);
+    const draw = (clock: number) =>
+      drawMap(element.getContext("2d")!, replay, scene, time, size / width, layers, clock);
+    const blinks = layers.levels && scene.items.some(({ drive }) => replay.setupOf(drive));
+    if (!blinks || matchMedia("(prefers-reduced-motion: reduce)").matches) return draw(0);
+    draw(performance.now() / 1000);
+    const timer = setInterval(() => draw(performance.now() / 1000), BLINK_CHECK_MS);
+    return () => clearInterval(timer);
   }, [replay, scene, time, width, layers]);
 
   /** Opens the car nearest to the click. The list next to the map does the same with buttons. */
