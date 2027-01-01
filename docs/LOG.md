@@ -867,3 +867,16 @@ parts. These lots were used to compare versions, so the final test needs other o
   A car that stopped exactly there would be inside in 99.6% of the lots.
 
 So `configs/tune_parking.yaml` gives more points for standing exactly in the middle and straight. The rule stays the same.
+
+**The car judges by itself** whether it has parked, from where it believes the space is. Before, the simulator told
+it, which a real car does not have. With this stricter check, up to three tries, guard, errors and space finder,
+on 1,000 new lots (seeds 32,000-32,999):
+
+| Car | Parked | Touched a car |
+|---|---|---|
+| Forwards (`park-forwards-errors-20270101-133011`) | 983 | 0 |
+| Backwards (`park-backwards-errors-20270101-120008`, evolved without the guard) | 995 | 0 |
+| Sideways (`park-sideways-errors-20270101-163906`, fine-tuned) | 965 (without spare room) | 0 |
+
+Sideways was tested before the car had to leave 1 cm of room to every line, the other two after it. These lots compare
+versions. The test of the owner's rule needs 3,000 other ones.
