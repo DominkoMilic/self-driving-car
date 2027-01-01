@@ -1,0 +1,21 @@
+# Parking lots (M9C). The car is 0.27 m long and 0.16 m wide.
+# Every pair is a range. A lot with difficulty 0 uses the easy end, which comes first. With
+# difficulty 1 every value is random in the whole range.
+space_width_m: [0.36, 0.28]          # real spaces are about 1.4 cars wide, these 1.75 or more,
+space_length_m: [0.38, 0.33]         # because this car cannot turn as tightly as a real one
+beside_length_m: [0.60, 0.46]        # space for parking sideways between two cars
+beside_width_m: [0.24, 0.20]
+slant_deg: [65.0, 45.0]              # angle of slanted spaces to the lane
+lane_width_m: [1.00, 0.80]
+occupied: 0.8                        # chance that another space holds a parked car
+neighbours: 3                        # spaces on each side of the wanted one
+start_before_m: [0.65, 1.00]         # the car starts this far before the wanted space
+start_aside_m: 0.10                  # random place across the lane, at full difficulty
+start_turn_deg: 10.0                 # random turn, at full difficulty
+parked_aside_m: 0.015                # parked cars do not stand perfectly
+parked_turn_deg: 3.0
+# The car is parked when it stands still, is completely inside and points the right way
+parked_angle_deg: 10.0
+parked_speed_mps: 0.02
+parked_time_s: 0.5
+time_limit_s: 20.0

@@ -1,0 +1,287 @@
+"""Random parking lots, and a simulator that moves many cars in them at the same time.
+
+A lot is a lane along the x axis with a row of spaces on each side. The wanted space is at x = 0
+and the car drives towards it in the direction of +x. Evolution needs thousands of drives, so
+`ParkingBatch` calculates all cars together. Its physics and sensors give the same values as
+`sim/physics.py` and `car/surround.py` (tested).
+"""
+
+import math
+from dataclasses import dataclass
+
+import numpy as np
+
+from car.config import CarConfig, DistanceRingConfig, ParkingConfig
+from car.surround import PLACES_PER_SLICE, ring_zones, slice_rad
+from sim.obstacles import CAR_FRONT_M, CAR_HALF_WIDTH_M, CAR_REAR_M
+
+KINDS = ("right angle", "slanted", "beside")
+WAYS = ("forwards", "backwards", "sideways")
+
+CAR_MIDDLE_M = (CAR_FRONT_M + CAR_REAR_M) / 2  # of the body, ahead of the rear axle
+CAR_HALF_LENGTH_M = (CAR_FRONT_M - CAR_REAR_M) / 2
+SEEN_M = 0.6  # the sensors of `ParkingBatch` report nothing farther away than this
+
+
+@dataclass(frozen=True)
+class Box:
+    """A rectangle on the floor: a parked car or a space."""
+
+    x_m: float
+    y_m: float
+    heading_rad: float
+    half_length_m: float
+    half_width_m: float
+
+
+@dataclass(frozen=True)
+class Lot:
+    seed: int
+    kind: str
+    way: str
+    lane_width_m: float
+    spaces: list[Box]
+    wanted: Box
+    parked: list[Box]
+    start: tuple[float, float, float]  # rear axle x, y and heading
+    goal: tuple[float, float, float]  # the same when parked perfectly
+    side: int  # 1 if the wanted space is on the left, -1 if on the right
+
+
+def generate_lot(seed: int, way: str, config: ParkingConfig, difficulty: float = 1.0) -> Lot:
+    """A random lot. Parking forwards and backwards uses right angles and slanted spaces."""
+    if way not in WAYS:
+        raise ValueError(f"way must be one of {WAYS}, not {way!r}")
+    rng = np.random.default_rng([seed, WAYS.index(way)])
+
+    def pick(ends: tuple[float, float]) -> float:
+        return ends[0] + difficulty * rng.uniform() * (ends[1] - ends[0])
+
+    def around(limit: float) -> float:
+        return difficulty * rng.uniform(-limit, limit)
+
+    kind = "beside" if way == "sideways" else KINDS[int(rng.integers(2))]
+    side = int(rng.choice((1, -1)))
+    lane = pick(config.lane_width_m)
+    if kind == "beside":
+        angle, width, length = 0.0, pick(config.beside_width_m), pick(config.beside_length_m)
+        pitch, depth = length, width / 2
+    else:
+        slant = pick(config.slant_rad)
+        angle = math.pi / 2 if kind == "right angle" else slant
+        if way == "backwards":
+            angle = math.pi - angle  # slanted towards a car that drives past and then reverses
+        width, length = pick(config.space_width_m), pick(config.space_length_m)
+        pitch = width / math.sin(angle)
+        depth = (length * math.sin(angle) + width * abs(math.cos(angle))) / 2  # to the middle
+
+    spaces, parked = [], []
+    for row in (side, -side):
+        shift = 0.0 if row == side else rng.uniform(-0.5, 0.5) * pitch
+        for i in range(-config.neighbours, config.neighbours + 1):
+            space = Box(
+                i * pitch + shift, row * (lane / 2 + depth), row * angle, length / 2, width / 2
+            )
+            spaces.append(space)
+            if (row == side and i == 0) or rng.uniform() >= config.occupied:
+                continue
+            aside = rng.uniform(-1, 1) * config.parked_aside_m
+            parked.append(
+                Box(
+                    space.x_m - aside * math.sin(space.heading_rad),
+                    space.y_m + aside * math.cos(space.heading_rad),
+                    space.heading_rad + rng.uniform(-1, 1) * config.parked_turn_rad,
+                    CAR_HALF_LENGTH_M,
+                    CAR_HALF_WIDTH_M,
+                )
+            )
+    wanted = spaces[config.neighbours]
+    heading = wanted.heading_rad + (math.pi if way == "backwards" else 0.0)
+    goal = (
+        wanted.x_m - CAR_MIDDLE_M * math.cos(heading),
+        wanted.y_m - CAR_MIDDLE_M * math.sin(heading),
+        heading,
+    )
+    start = (
+        -pick(config.start_before_m),
+        around(config.start_aside_m),
+        around(config.start_turn_rad),
+    )
+    return Lot(seed, kind, way, lane, spaces, wanted, parked, start, goal, side)
+
+
+class ParkingBatch:
+    """Many cars, each in its own lot. Time moves for all of them together."""
+
+    def __init__(
+        self, lots: list[Lot], car: CarConfig, ring: DistanceRingConfig, config: ParkingConfig
+    ) -> None:
+        self._car = car
+        self._ring = ring
+        self._config = config
+        count = len(lots)
+        self.x, self.y, self.heading = np.array([lot.start for lot in lots]).T.copy()
+        self.steer = np.zeros(count)
+        self.speed = np.zeros(count)
+        self.hit = np.zeros(count, dtype=bool)
+        self.time_s = 0.0
+
+        # Parked cars as x, y, heading. Lots with fewer cars get some that are far away.
+        self._parked = np.full((count, max(1, *(len(lot.parked) for lot in lots)), 3), 1e3)
+        for i, lot in enumerate(lots):
+            for k, box in enumerate(lot.parked):
+                self._parked[i, k] = box.x_m, box.y_m, box.heading_rad
+        self._corners = corners_of(self._parked)
+        self._space = np.array(
+            [(b.x_m, b.y_m, b.half_length_m, b.half_width_m) for b in (lot.wanted for lot in lots)]
+        )
+        self._goal = np.array([lot.goal for lot in lots])
+        self._still_s = np.zeros(count)
+
+        zones = ring_zones(ring)
+        half = slice_rad(ring) / 2
+        angles = np.array([z.angle_rad for z in zones])
+        self._zone_places = np.array([(z.forward_m, z.left_m) for z in zones], np.float32)
+        self._edges = np.stack(
+            [_directions(angles - half), _directions(angles + half)], axis=1
+        ).astype(np.float32)
+        fan = np.linspace(-half, half, PLACES_PER_SLICE)
+        self._fan = _directions(angles[:, None] + fan).astype(np.float32)
+
+    def advance(self, steering: np.ndarray, speed: np.ndarray, moving: np.ndarray) -> None:
+        """One control period. Cars that are not `moving`, or that hit something, stay there."""
+        c = self._car
+        dt = c.physics_step_s
+        wanted_steer = np.clip(steering, -1.0, 1.0) * c.max_steer_rad
+        wanted_speed = np.clip(speed, -c.max_reverse_mps, c.max_speed_mps)
+        steps = round(1 / c.control_rate_hz / dt)
+        for _ in range(steps):
+            go = moving & ~self.hit
+            steer = self.steer + (wanted_steer - self.steer) * dt / c.steer_lag_s
+            speed = self.speed + (wanted_speed - self.speed) * dt / c.speed_lag_s
+            x = self.x + speed * np.cos(self.heading) * dt
+            y = self.y + speed * np.sin(self.heading) * dt
+            heading = self.heading + speed / c.wheelbase_m * np.tan(steer) * dt
+            self.steer = np.where(go, steer, self.steer)
+            self.speed = np.where(go, speed, self.speed)
+            self.x, self.y = np.where(go, x, self.x), np.where(go, y, self.y)
+            self.heading = np.where(go, heading, self.heading)
+            self.hit |= self._touching()
+        self.time_s += steps * dt
+        still = self.in_space() & (np.abs(self.speed) < self._config.parked_speed_mps)
+        self._still_s = np.where(still, self._still_s + steps * dt, 0.0)
+
+    @property
+    def parked(self) -> np.ndarray:
+        return (self._still_s >= self._config.parked_time_s - 1e-9) & ~self.hit
+
+    def goal_in_car_frame(self) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        """Where the car should end: forward, left, and how far it must still turn left."""
+        dx, dy = self._goal[:, 0] - self.x, self._goal[:, 1] - self.y
+        cos, sin = np.cos(self.heading), np.sin(self.heading)
+        turn = np.remainder(self._goal[:, 2] - self.heading + np.pi, 2 * np.pi) - np.pi
+        return dx * cos + dy * sin, -dx * sin + dy * cos, turn
+
+    def in_space(self) -> np.ndarray:
+        """Whether the whole body is inside the wanted space and points the right way."""
+        forward, left, turn = self.goal_in_car_frame()
+        cos, sin = np.abs(np.cos(turn)), np.abs(np.sin(turn))
+        # The middle of the car, seen from the middle of the space
+        dx = self.x + CAR_MIDDLE_M * np.cos(self.heading) - self._space[:, 0]
+        dy = self.y + CAR_MIDDLE_M * np.sin(self.heading) - self._space[:, 1]
+        c, s = np.cos(self._goal[:, 2]), np.sin(self._goal[:, 2])
+        along, across = np.abs(dx * c + dy * s), np.abs(-dx * s + dy * c)
+        reach_along = CAR_HALF_LENGTH_M * cos + CAR_HALF_WIDTH_M * sin
+        reach_across = CAR_HALF_LENGTH_M * sin + CAR_HALF_WIDTH_M * cos
+        inside = (along + reach_along <= self._space[:, 2]) & (
+            across + reach_across <= self._space[:, 3]
+        )
+        return inside & (np.abs(turn) <= self._config.parked_angle_rad)
+
+    def _touching(self) -> np.ndarray:
+        """Two rectangles overlap if they overlap along the directions of all their sides."""
+        x = self.x + CAR_MIDDLE_M * np.cos(self.heading)
+        y = self.y + CAR_MIDDLE_M * np.sin(self.heading)
+        dx, dy = self._parked[..., 0] - x[:, None], self._parked[..., 1] - y[:, None]
+        turn = self._parked[..., 2] - self.heading[:, None]
+        cos, sin = np.abs(np.cos(turn)), np.abs(np.sin(turn))
+        reach_length = CAR_HALF_LENGTH_M * (1 + cos) + CAR_HALF_WIDTH_M * sin
+        reach_width = CAR_HALF_WIDTH_M * (1 + cos) + CAR_HALF_LENGTH_M * sin
+        apart = np.zeros(dx.shape, dtype=bool)
+        for heading in (self.heading[:, None], self._parked[..., 2]):
+            c, s = np.cos(heading), np.sin(heading)
+            apart |= np.abs(dx * c + dy * s) > reach_length
+            apart |= np.abs(-dx * s + dy * c) > reach_width
+        return ~apart.all(axis=1)
+
+    def readings(self) -> np.ndarray:
+        """Distance that every zone of every car measures, at most SEEN_M."""
+        cos, sin = np.cos(self.heading), np.sin(self.heading)
+        dx = self._corners[..., 0] - self.x[:, None, None]
+        dy = self._corners[..., 1] - self.y[:, None, None]
+        forward = dx * cos[:, None, None] + dy * sin[:, None, None]
+        left = -dx * sin[:, None, None] + dy * cos[:, None, None]
+        corners = np.stack([forward, left], axis=-1).astype(np.float32)
+        # Only cars that some sensor can reach are calculated
+        middle = corners.mean(axis=2) - np.array([CAR_MIDDLE_M, 0.0], np.float32)
+        size = math.hypot(CAR_HALF_LENGTH_M, CAR_HALF_WIDTH_M)
+        far = np.hypot(middle[..., 0], middle[..., 1]) - size - CAR_HALF_LENGTH_M > SEEN_M
+        most = int((~far).sum(axis=1).max())
+        if most == 0:
+            return np.full((len(self.x), len(self._zone_places)), SEEN_M, np.float32)
+        nearest = np.argsort(far, axis=1, kind="stable")[:, :most]
+        corners = np.take_along_axis(corners, nearest[..., None, None], axis=1)
+        return self._nearest_in_slices(corners)
+
+    def _nearest_in_slices(self, corners: np.ndarray) -> np.ndarray:
+        """For every slice, the nearest point of all sides of the parked cars inside it."""
+        ends = np.roll(corners, -1, axis=2).reshape(len(corners), 1, -1, 2)
+        starts = corners.reshape(len(corners), 1, -1, 2)
+        ax, ay = np.moveaxis(starts - self._zone_places[None, :, None, :], -1, 0)
+        sides = ends - starts
+        sx, sy = sides[..., 0], sides[..., 1]
+
+        # A point a + t * s of the side is inside while it is left of the first edge of the
+        # slice and right of the second. Both conditions are linear in t.
+        low, high = np.zeros_like(ax), np.ones_like(ax)
+        inside = np.ones(ax.shape, dtype=bool)
+        for k, sign in ((0, 1.0), (1, -1.0)):
+            ex = self._edges[None, :, None, k, 0] * sign
+            ey = self._edges[None, :, None, k, 1] * sign
+            at_start = ex * ay - ey * ax
+            change = ex * sy - ey * sx
+            with np.errstate(divide="ignore", invalid="ignore"):
+                crossing = -at_start / change
+            low = np.where(change > 0, np.maximum(low, crossing), low)
+            high = np.where(change < 0, np.minimum(high, crossing), high)
+            inside &= (change != 0) | (at_start >= 0)
+        t = np.clip(-(ax * sx + ay * sy) / (sx * sx + sy * sy), low, high)
+        distance = np.hypot(ax + t * sx, ay + t * sy)
+        distance = np.where(inside & (low <= high), distance, SEEN_M)
+        return np.minimum(distance.min(axis=2), SEEN_M)
+
+    def free_space_m(self) -> np.ndarray:
+        """Like `car.surround.free_space_m`, but for all cars: one value per sensor."""
+        readings = self.readings()
+        c = self._ring
+        place = self._zone_places[None, :, None, :] + readings[..., None, None] * self._fan[None]
+        beyond_x = np.maximum(np.abs(place[..., 0] - c.center_forward_m) - c.half_length_m, 0.0)
+        beyond_y = np.maximum(np.abs(place[..., 1]) - c.half_width_m, 0.0)
+        space = np.hypot(beyond_x, beyond_y).min(axis=2)
+        space = np.where(readings >= SEEN_M, SEEN_M, space)
+        return np.minimum(space, SEEN_M).reshape(len(self.x), c.sensors, c.zones).min(axis=2)
+
+
+def _directions(angles: np.ndarray) -> np.ndarray:
+    return np.stack([np.cos(angles), np.sin(angles)], axis=-1)
+
+
+def corners_of(cars: np.ndarray) -> np.ndarray:
+    """Corners, counter-clockwise, of cars given as middle x, middle y and heading."""
+    signs = np.array([(1, 1), (-1, 1), (-1, -1), (1, -1)])
+    along = signs[:, 0] * CAR_HALF_LENGTH_M
+    across = signs[:, 1] * CAR_HALF_WIDTH_M
+    cos, sin = np.cos(cars[..., 2, None]), np.sin(cars[..., 2, None])
+    x = cars[..., 0, None] + along * cos - across * sin
+    y = cars[..., 1, None] + along * sin + across * cos
+    return np.stack([x, y], axis=-1)

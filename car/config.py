@@ -110,6 +110,27 @@ class DistanceRingConfig:
 
 
 @dataclass(frozen=True)
+class ParkingConfig:
+    space_width_m: tuple[float, float]
+    space_length_m: tuple[float, float]
+    beside_length_m: tuple[float, float]
+    beside_width_m: tuple[float, float]
+    slant_rad: tuple[float, float]
+    lane_width_m: tuple[float, float]
+    occupied: float
+    neighbours: int
+    start_before_m: tuple[float, float]
+    start_aside_m: float
+    start_turn_rad: float
+    parked_aside_m: float
+    parked_turn_rad: float
+    parked_angle_rad: float
+    parked_speed_mps: float
+    parked_time_s: float
+    time_limit_s: float
+
+
+@dataclass(frozen=True)
 class SafetyConfig:
     max_speed_mps: float
     max_reverse_mps: float
