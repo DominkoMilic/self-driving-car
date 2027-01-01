@@ -1,0 +1,198 @@
+# The project history on the web page (web/, /history). See tools/build_history.py.
+# Here are only the words. Every number of a run comes from the files of the run itself.
+# `log` is the heading in docs/LOG.md that a step belongs to.
+
+steps:
+  - id: M0-M3
+    title: A track, a car and a camera
+    log: M1. Track and physics
+    tried: Build the whole world in a simulator first, with random tracks, the movement of a small car, and what its camera would see.
+    found: The owner drove it with the keyboard on a Mac. Everything after this is built on these parts.
+  - id: M4
+    title: The automatic driver
+    log: M4. Automatic driver
+    tried: A driver made of simple rules that knows exactly where the track is. It is the teacher for the networks.
+    found: It finished every track. A real car cannot drive like this, because it does not know where the track is.
+  - id: M5-M7
+    title: Learning by copying
+    log: M6. Model and training
+    tried: Show a network camera images and the steering of the automatic driver, until it steers the same from the image alone.
+    found: The network drives as well as its teacher, but only in the one perfect world it knows.
+    runs: [m6]
+  - id: M7A
+    title: The first evolution
+    log: M7A. Evolution experiment
+    tried: Nobody shows the cars anything. Random networks drive, and the best ones breed the next generation.
+    found: It works, with a network about 250 times smaller. But copying a good driver gives a smoother car that fails less.
+    runs: [evolution]
+  - id: M8
+    title: A world that is never the same
+    log: M8. Robustness
+    tried: Other colours, light, shadows, camera position and delay in every drive. Then leave out one part at a time, to see what helped.
+    found: Changing the world made by far the largest difference. Letting the network drive while its teacher corrects it (DAgger) gave no clear benefit. The smallest network was good enough.
+    runs: [m8-round0, m8-round1, m8-round2, m8-more-expert, m8-plain-perfect, m8-random-perfect, m8-large, m8-small]
+  - id: M9
+    title: Safety, sensors and backwards
+    log: M9. Safety and export
+    tried: A safety layer that stops before obstacles, a ring of 12 distance sensors around the car, and driving backwards.
+    found: One sensor at the front was too late in bends. With the ring, the car checks the curved path it is about to drive.
+  - id: M9C
+    title: Evolving to park
+    log: "M9C Evolving to park: forwards"
+    tried: Three evolutions, one for each way to park. The cars control steering and speed, and only get a score for where they end up.
+    found: All three ways passed the first test of 50 lots. Backwards and sideways only worked with one small network for every move.
+    runs: [park-forwards, park-backwards, park-sideways]
+  - id: M9C-errors
+    title: Parking like a real car
+    log: M9C Parking with the errors of a real car
+    tried: Sensors with noise, late reactions, crooked wheels, and a space that is not exactly where the car thinks it is.
+    found: Cars that evolved in the perfect world failed. They had to evolve again with these errors.
+    runs: [errors-forwards, errors-backwards]
+  - id: M9C-reliability
+    title: Reliable parking
+    log: "M9C Reliability: how often the cars really fail, and the guard"
+    tried: The owner's rules are no touch in 3,000 lots, and at most 1 in 100 not parked. A guard stops the car before it can touch anything, and the car finds its space more exactly by looking at the parked cars.
+    found: Since the guard was finished, no car has touched anything. Sideways is still below the rule.
+    runs: [guard-forwards, guard-sideways, tune-sideways, hard-sideways]
+
+runs:
+  m6:
+    run: train-20261231-184135
+    title: The first network
+    goal: Steer like the automatic driver, from the camera image alone.
+    result: It finished every track in the perfect world. With other light, colours and delay it mostly left the road.
+    status: finished
+    tests: [eval-m8-m6net-plain, eval-m8-m6net, eval100-train-20261231-184135]
+  evolution:
+    run: evolve-20261231-211223
+    title: The first evolution
+    goal: Learn to follow a track without a teacher, only with a score.
+    result: The evolved car finished most of the test tracks. It steers less smoothly than the network that copied the driver.
+    status: finished
+    tests: [eval-m7a-evolved, eval-m8-evolved]
+  m8-round0:
+    run: m8-round0
+    title: A changing world
+    goal: The same network as before, but every drive it learns from looks different.
+    result: This one change made the network reliable when the conditions change.
+    status: finished
+    tests: [eval100-m8-round0]
+  m8-round1:
+    run: m8-round1
+    title: First round of corrections
+    from: m8-round0
+    goal: The network drives by itself and the automatic driver corrects it. Add these images and train again.
+    result: No clear benefit. The first network made too few mistakes to learn much from them.
+    status: finished
+    tests: [eval100-m8-round1]
+  m8-round2:
+    run: m8-round2
+    title: Second round of corrections
+    from: m8-round1
+    goal: The same once more, with the network of the first round.
+    result: No clear benefit either.
+    status: finished
+    tests: [eval100-m8-round2]
+  m8-more-expert:
+    run: m8-more-expert
+    title: More images instead of corrections
+    goal: As many images as after both rounds of corrections, but all from the automatic driver.
+    result: At least as good as with corrections. So the extra images helped, not the corrections.
+    status: finished
+    tests: [eval100-m8-more-expert]
+  m8-plain-perfect:
+    run: m8-plain-perfect
+    title: Without changes and mistakes
+    goal: Leave out the changing world and the recovery from mistakes, to see how much they matter.
+    result: The worst of all. It only knows a perfect drive in a perfect world.
+    status: finished
+    tests: [eval100-m8-plain-perfect]
+  m8-random-perfect:
+    run: m8-random-perfect
+    title: Without mistakes
+    goal: Keep the changing world, but never show how to recover from a mistake.
+    result: A little worse than with recovery.
+    status: finished
+    tests: [eval100-m8-random-perfect]
+  m8-large:
+    run: m8-large
+    title: The large network
+    goal: See whether a network with four times as many weights drives better.
+    result: It drives as well as the others, and needs more time for every image.
+    status: finished
+    tests: [eval100-m8-large]
+  m8-small:
+    run: m8-small
+    title: The small network
+    goal: See whether a quarter of the weights is enough.
+    result: It is. This is the finished network, which drove the final test tracks once.
+    status: finished
+    tests: [eval100-m8-small, final-m8-small]
+  park-forwards:
+    run: park-forwards-20270101-040358
+    title: Parking forwards
+    goal: Drive forwards into a space at a right angle or slanted.
+    result: Passed the first test. The cars knew exactly where the space is.
+    status: finished
+    page: parking
+  park-backwards:
+    run: park-backwards-20270101-095515
+    title: Parking backwards
+    goal: Drive past the space, stop, and reverse into it.
+    result: Passed the first test. It was stopped early, because the cars had parked in all lots for a long time.
+    status: finished
+    page: parking
+  park-sideways:
+    run: park-sideways-20270101-101629
+    title: Parking sideways
+    goal: Drive past the space, reverse in between two cars, and straighten up.
+    result: Passed the first test, but touched a parked car in two lots. One setting was changed in the middle of the run.
+    status: finished
+    page: parking
+  errors-forwards:
+    run: park-forwards-errors-20270101-045416
+    title: Forwards with real-car errors
+    goal: Learn to park forwards with errors like those of a real car.
+    result: Far better than the car from the perfect world, which hardly ever parked with these errors.
+    status: finished
+  errors-backwards:
+    run: park-backwards-errors-20270101-120008
+    title: Backwards with real-car errors
+    goal: Learn to park backwards with errors like those of a real car.
+    result: The guard had to be built first. It turned out to park very reliably with the guard, although it never practised with it.
+    status: stopped
+  guard-forwards:
+    run: park-forwards-errors-20270101-133011
+    title: Forwards with the guard
+    from: errors-forwards
+    goal: Learn to park forwards with the guard, which slows the car down near obstacles.
+    result: Nothing was touched. It was stopped, because the cars first had to find their space more exactly.
+    status: stopped
+  guard-sideways:
+    run: park-sideways-errors-20270101-144239
+    title: Sideways with guard and space finder
+    from: park-sideways
+    goal: Learn to park sideways with real-car errors, the guard, and the space finder.
+    result: A large step, without touching anything, but it often stopped slightly crooked. It had stopped getting better.
+    status: stopped
+  tune-sideways:
+    run: park-sideways-errors-20270101-163906
+    title: Fine-tuning sideways
+    from: guard-sideways
+    goal: Stand exactly in the middle and straight, with small changes and more points for precision.
+    result: It stands straighter, but another mistake became more common. The car backs in, is blocked with its nose still out, and stays there. Overall at best a little better.
+    status: stopped
+  hard-sideways:
+    run: park-sideways-errors-20270101-174816
+    title: Sideways in hard lots
+    from: tune-sideways
+    goal: Practise more in the lots where many cars failed, and leave some room to every line.
+    result: Still running when this page was made.
+    status: running
+
+# Runs that stopped before they finished one generation or right after it. They have no page.
+false_starts:
+  - {run: park-forwards-errors-20270101-131619, reason: The older run that it starts from had not saved its state.}
+  - {run: park-forwards-errors-20270101-132745, reason: The cars of the older run did not fit the new networks.}
+  - {run: park-forwards-errors-20270101-143530, reason: "Stopped at once, because the space finder still had a mistake with slanted spaces."}
+  - {run: park-sideways-errors-20270101-174401, reason: A settings file was changed while the run was reading it.}

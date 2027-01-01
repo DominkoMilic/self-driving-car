@@ -5,20 +5,26 @@ Usage: uv run python -m ml.evaluate_parking runs/park-forwards-<time>
 The best car of every generation was only the best in the 8 lots of its generation. So first the
 last cars are compared in the validation lots, and the winner takes the test. Without --final-test
 the test also uses validation lots. With it, the 50 final lots are used: only for a finished car.
+
+50 lots cannot show how reliable a car is. `--new-lots 32000 1000 --tries 3 --errors` tests it in
+the 1,000 lots from seed 32,000 on, and saves a summary. There, every car has the guard and the
+space finder, even if it evolved without them, so all cars take the same test.
 """
 
 import argparse
 import json
 import os
 from collections import Counter
-from concurrent.futures import ProcessPoolExecutor
+from concurrent.futures import Executor, ProcessPoolExecutor
 from dataclasses import asdict, dataclass, replace
 from multiprocessing import get_context
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 
 from car.config import CONFIG_DIR, ParkingConfig, load_config
+from ml.dataset import git_commit
 from ml.evaluate import record_test_use
 from ml.evolve_parking import FULL, Setting, config_of, drive_all, setting_of
 from ml.park import ParkingRun
@@ -27,6 +33,7 @@ from sim.parking import generate_lot
 CHOICE_LOTS = range(10_000, 10_100)
 VALIDATION_LOTS = range(10_100, 10_150)
 FINAL_LOTS = range(20_000, 20_050)
+NEW_LOTS_FROM = 30_000
 CANDIDATES = 30  # best cars of the last generations
 
 
@@ -79,6 +86,33 @@ def choose(
     return candidates[winner]
 
 
+def test_new_lots(
+    car: np.ndarray, first: int, count: int, way: str, hidden: int, pool: Executor, setting: Setting
+) -> dict[str, Any]:
+    """Seeds from NEW_LOTS_FROM on are used for nothing else, except for earlier tests like this."""
+    if first < NEW_LOTS_FROM:
+        raise SystemExit(f"new lots begin at seed {NEW_LOTS_FROM}")
+    lots = range(first, first + count)
+    runs = drive_all(car[None], list(lots), way, FULL, hidden, pool, setting=setting)[0]
+    ends = Counter(run.end for run in runs)
+    return {
+        "first_lot": first,
+        "lots": count,
+        "setting": asdict(setting),
+        "git_commit": git_commit(),
+        "ends": dict(ends),
+        "parked": ends["parked"],
+        "touched": ends["hit"],
+        "parked_at_first_try": sum(r.end == "parked" and r.tries == 1 for r in runs),
+        "mean_time_s": round(float(np.mean([r.time_s for r in runs])), 1),
+        "failed": [
+            {"lot": lot, "end": r.end, "off_goal_m": round(r.off_goal_m, 3)}
+            for lot, r in zip(lots, runs, strict=True)
+            if r.end != "parked"
+        ],
+    }
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
@@ -86,6 +120,8 @@ def main() -> None:
     parser.add_argument("run", type=Path)
     parser.add_argument("--final-test", metavar="REASON", help="use the final lots")
     parser.add_argument("--errors", action="store_true", help="with the errors of a real car")
+    parser.add_argument("--new-lots", type=int, nargs=2, metavar=("FIRST", "COUNT"))
+    parser.add_argument("--tries", type=int, default=1, help="only with --new-lots")
     args = parser.parse_args()
     info = json.loads((args.run / "config.json").read_text(encoding="utf-8"))
     way, hidden = info["way"], config_of(info).hidden
@@ -101,6 +137,13 @@ def main() -> None:
         else:
             chosen = choose(args.run, way, hidden, pool, setting)
             np.savez_compressed(chosen_file, weights=chosen)
+        if args.new_lots:
+            car = Setting(args.errors, guard=True, finder=args.errors, tries=args.tries)
+            report = test_new_lots(chosen, *args.new_lots, way, hidden, pool, car)
+            print({k: v for k, v in report.items() if k != "failed"})
+            path = args.run / f"lots-{args.new_lots[0]}-{args.new_lots[1]}{name}.json"
+            path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+            return
         if args.final_test:
             record_test_use(f"parking {way}{name}, {args.run.name}", args.final_test)
         pair = np.array([first, chosen])

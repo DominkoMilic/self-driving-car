@@ -45,10 +45,11 @@ function Generations({ replay, selection, dispatch }: Props) {
   const evolution = evolves(source);
   const all = [...entries.keys()];
   const obstacles = source === "obstacles";
+  const some = someGenerations(replay, selection);
   const presets: [string, number[]][] = [
     ["All", all],
     ["None", []],
-    [evolution ? `Every ${numberOf(replay, selection, 10)}th` : "Every 5th", someGenerations(replay, selection)],
+    ...(some.length < all.length ? [[evolution ? `Every ${numberOf(replay, selection, 10)}th` : "Every 5th", some] as [string, number[]]] : []),
     ["First and last", [0, entries.length - 1]],
   ];
   return (

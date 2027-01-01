@@ -880,3 +880,32 @@ on 1,000 new lots (seeds 32,000-32,999):
 
 Sideways was tested before the car had to leave 1 cm of room to every line, the other two after it. These lots compare
 versions. The test of the owner's rule needs 3,000 other ones.
+
+## M9D. Project history on the web page
+
+The page now has two new parts: **Project history**, a timeline with one page for every run, and **Compare**.
+
+- The words are in `docs/history.yaml`. `tools/build_history.py` takes every number from the files in `runs/`.
+  Those files are not in git, so a run whose files are missing keeps the numbers that the page already has.
+- Each parking run has about seven generations to watch, with ten cars each. The curves cover every generation,
+  with at most 150 points. Showing all 1.7 million drives of the sideways evolution is not possible on a page.
+- Scores are only drawn together if they were counted in the same way, and test results only share a row if the
+  test was the same. Runs count points differently, for example since the fine-tuning.
+- To make the parking runs comparable, `ml.evaluate_parking --new-lots` tests each of them with the same
+  errors, guard, space finder, lots and number of tries, even if the run evolved without them.
+
+All finished parking runs in that test (1,000 lots, seeds 32,000-32,999, up to three tries). None touched a car:
+
+| Run | Parked |
+|---|---|
+| Forwards, evolved in the perfect world | 157 |
+| Backwards, evolved in the perfect world | 597 |
+| Sideways, evolved in the perfect world | 244 |
+| Forwards with real-car errors | 981 |
+| Forwards with the guard | 983 |
+| Backwards with real-car errors | 995 |
+| Sideways with guard and space finder | 910 |
+| Sideways, fine-tuned | 926 |
+
+So practising with the errors matters most. For forwards, practising with the guard made no clear difference
+(981 and 983). For sideways, 926 is the number to beat: the 965 above was measured without the spare room.

@@ -96,7 +96,10 @@ export type ParkingMeta = {
   generations: { cars: Car[]; expert: Drive[] }[];
   showcase: Entry[];
   /** The test in lots that were used once: lots parked by the first and by the finished car. */
-  test: { lots: number; first: number; chosen: number };
+  test: { lots: number; first: number; chosen: number } | null;
+  period: number;
+  headingStep: number;
+  steeringSteps: number;
 };
 
 /** Ways to end a drive without a crash or leaving the road. */
