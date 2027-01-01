@@ -168,6 +168,18 @@ def test_a_continued_evolution_ends_like_one_without_a_break(tmp_path: Path) -> 
     np.testing.assert_array_equal(np.load(names[0]), np.load(names[1]))
 
 
+def test_the_spread_never_grows_beyond_its_limit() -> None:
+    limited = dataclasses.replace(CONFIG, population=40, hidden=2, initial_std=0.2, max_std=0.2)
+    sizes = []
+    for config in (limited, dataclasses.replace(limited, max_std=0.0)):
+        evolution = Evolution(config)
+        for generation in range(60):  # the farther away from zero the better: the spread grows
+            population = evolution.population(generation)
+            evolution.learn(population, population.sum(axis=1), generation)
+        sizes.append((population[1:] - population[0]).std())
+    assert sizes[0] < 0.22 < 0.5 < sizes[1]
+
+
 def test_lots_get_harder_only_after_success(tmp_path: Path) -> None:
     easy = dataclasses.replace(
         CONFIG, population=4, generations=3, lots_per_generation=2, harder_when_parked=0.0

@@ -148,6 +148,9 @@ class Evolution:
             + self._many_rate * (self._shares @ moves**2)
         )
         self._step *= math.exp(c / self._damping * (length / self._normal_length - 1))
+        if self._config.max_std:
+            spread = self._step * math.sqrt(float(self._variance.mean()))
+            self._step *= min(1.0, self._config.max_std / spread)
 
     def state(self) -> dict[str, np.ndarray | float]:
         """Everything that changes from generation to generation."""
