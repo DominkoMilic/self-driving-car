@@ -947,3 +947,16 @@ So now a car that parks sideways refuses a space if it measured fewer than two p
 This is just at the limit of 1 in 100, and the limit of two cars was chosen in these same lots. So the final test needs
 new lots, and the car needs to get a little better first. The other ways do not refuse: forwards would have
 refused 51.5% and still parked in only 98.8%, and backwards does not need it.
+
+### Forwards: practice in hard lots
+
+Run `park-forwards-errors-20270101-192453`, started from the car that evolved with the guard, 50 generations with the settings
+of `configs/tune_parking.yaml`, no touches. Chosen in lots 11,000-11,599, tested in seeds 32,000-32,999 with up to three
+tries, without refusing:
+
+| Forwards | Parked | Touched a car |
+|---|---|---|
+| Before | 983 | 0 |
+| Practised in hard lots | **998** | 0 |
+
+992 parked at the first try. The other two stood partly outside the lines.
