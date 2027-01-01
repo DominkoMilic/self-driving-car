@@ -28,7 +28,7 @@ from car.config import (
     ParkingConfig,
     load_config,
 )
-from ml.evolve_parking import drive_all
+from ml.evolve_parking import FULL, drive_all
 from ml.park import ParkingRun, score
 from sim.parking import Box, Lot, generate_lot
 from tools.build_replay import HEADING_STEP_RAD, OUTPUT, STEERING_STEPS, Steps
@@ -118,7 +118,7 @@ def build(run_dir: Path, output: Path) -> None:
             best = int(np.flatnonzero((population == best_weights[g]).all(axis=1))[0])
             cars = chosen_cars(g, len(population), best)
             runs = drive_all(
-                population[cars], SHOWCASE_LOTS[:LOTS_FOR_ALL], way, 1.0, config.hidden, pool
+                population[cars], SHOWCASE_LOTS[:LOTS_FOR_ALL], way, FULL, config.hidden, pool
             )
             entries = [
                 {**recorder.entry(own), "parents": [], "number": i}
@@ -126,7 +126,7 @@ def build(run_dir: Path, output: Path) -> None:
             ]
             generations.append({"cars": entries, "expert": []})
             best_runs = drive_all(
-                population[best : best + 1], SHOWCASE_LOTS, way, 1.0, config.hidden, pool
+                population[best : best + 1], SHOWCASE_LOTS, way, FULL, config.hidden, pool
             )
             showcase.append(recorder.entry(best_runs[0]))
 

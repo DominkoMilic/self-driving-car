@@ -7,6 +7,11 @@ It does not see the camera image. Its inputs are:
         through the middle of the space, both again enlarged for the last centimetres, and how
         far the car must still turn
      1  how far the car has turned since its start
+Parking takes several moves. To park backwards, a car first drives past the space, and then it must
+do the opposite at the same place. So it has one network for every move: forwards past the space,
+back into it, and for parking sideways forwards again to stand straight. The next one takes over
+when the car stops or changes direction. With a single network, the moves spoiled each other.
+
 The network is not told the direction to the goal. With it, the cars soon learned to drive straight
 there, arrived diagonally in front of a right-angle space and never got out of this habit.
 Its outputs are steering and speed, forwards or backwards.
@@ -36,22 +41,31 @@ INPUTS = 20
 OUTPUTS = 2
 SPEED_MPS = 0.4  # the fastest command, forwards and backwards
 FINE_M = 0.1  # within about this distance the network sees the place of the goal enlarged
+TURN_EARLIER_M = 0.1  # a car may change direction this far before the ideal place
 AWAY_M = 1.0  # a car this much farther from its goal than at the start has left the lot
 STUCK_S = 1.5  # a car that stood still this long gets the same inputs again and never moves on
 DEAD_ZONE_MPS = 0.04  # slower commands mean standing still, as with a real motor
+
+
+Place = tuple[float, float, float]  # forward, left and turn, seen from the car
 
 
 @dataclass(frozen=True)
 class ParkingRun:
     end: str  # "parked", "hit", "stuck", "left" or "time limit"
     time_s: float
-    first_goal: tuple[float, float, float]  # forward, left and turn, seen from the car
-    last_goal: tuple[float, float, float]
+    first_goal: Place
+    last_goal: Place
     x: np.ndarray
     y: np.ndarray
     heading: np.ndarray
     steering: np.ndarray
     spaces: np.ndarray  # free space of every sensor at every step
+    # The place where a good way changes from forwards to backwards, seen from the car, as long as
+    # the car has not been there. And how long a good way is from there.
+    first_turn: Place | None = None
+    last_turn: Place | None = None
+    from_turn_m: float = 0.0
 
     @property
     def off_goal_m(self) -> float:
@@ -59,13 +73,24 @@ class ParkingRun:
         return math.hypot(*self.last_goal[:2])
 
 
-def weight_count(hidden: int) -> int:
+def one_network(hidden: int) -> int:
     return (INPUTS + 1) * hidden + (hidden + 1) * OUTPUTS
 
 
-def commands(weights: np.ndarray, inputs: np.ndarray, hidden: int) -> tuple[np.ndarray, np.ndarray]:
-    """Steering and speed of every car. Row i of the weights belongs to row i of the inputs."""
+def weight_count(hidden: int, networks: int = 2) -> int:
+    return networks * one_network(hidden)
+
+
+def commands(
+    weights: np.ndarray, inputs: np.ndarray, hidden: int, move: np.ndarray
+) -> tuple[np.ndarray, np.ndarray]:
+    """Steering and speed of every car. Row i of the weights belongs to row i of the inputs.
+
+    `move` counts from 0. The last network also does all the moves after its own.
+    """
     count = len(weights)
+    networks = weights.reshape(count, -1, one_network(hidden))
+    weights = networks[np.arange(count), np.minimum(move, networks.shape[1] - 1)]
     split = (INPUTS + 1) * hidden
     first = weights[:, :split].reshape(count, INPUTS + 1, hidden)
     second = weights[:, split:].reshape(count, hidden + 1, OUTPUTS)
@@ -128,7 +153,7 @@ def park_all(
     world = ParkingBatch(lots, car, ring, config, errors)
     side = np.array([lot.side for lot in lots], dtype=float)
     count = len(lots)
-    steering, speed = np.zeros(count), np.zeros(count)
+    steering, speed = world.steer / car.max_steer_rad, world.speed.copy()  # as if told before
     delay = np.zeros(count, dtype=int)
     if errors:
         delay = np.rint(errors.delay_s * car.control_rate_hz).astype(int)
@@ -140,6 +165,11 @@ def park_all(
     moving = np.ones(count, dtype=bool)
     still = np.zeros(count, dtype=int)
     start = world.heading.copy()
+    move = (speed < 0).astype(int)  # 0 is the drive forwards past the space, 1 the way back
+    direction = np.sign(speed)
+    turns = np.array([lot.turn or lot.goal for lot in lots])
+    been_there = np.array([lot.turn is None or lot.start_speed_mps < 0 for lot in lots])
+    first_turn, first_been_there = world.in_car_frame(turns), been_there
     first_goal = world.goal_in_car_frame()
     first = distance_to_goal(first_goal)
     log: dict[str, list[np.ndarray]] = {k: [] for k in ("x", "y", "heading", "steering", "spaces")}
@@ -147,14 +177,16 @@ def park_all(
         if not moving.any():
             break
         spaces = world.free_space_m(moving)
-        if errors and errors.sensor_noise_m:
+        if errors:
             noise = np.stack([rng.standard_normal(spaces.shape[1]) for rng in rngs])
-            spaces = np.maximum(spaces + errors.sensor_noise_m * noise, 0.0)
+            spaces = np.maximum(spaces + errors.sensor_noise_m[:, None] * noise, 0.0)
         turned = world.heading - start
-        inputs = network_inputs(
-            spaces, steering, speed, world.goal_in_car_frame(believed=True), turned, side
-        )
-        mirrored, speed = commands(weights, inputs, hidden)
+        move += (direction != 0) & (np.sign(speed) != direction)  # stopped, or the other direction
+        direction = np.sign(speed)
+        move = np.where(direction < 0, np.maximum(move, 1), move)
+        goal = world.goal_in_car_frame(believed=True)
+        inputs = network_inputs(spaces, steering, speed, goal, turned, side)
+        mirrored, speed = commands(weights, inputs, hidden, move)
         steering = -side * mirrored
         for name, value in zip(
             log, (world.x, world.y, world.heading, steering, spaces), strict=True
@@ -164,6 +196,7 @@ def park_all(
         sent = [(steering, speed), *sent[:-1]]
         late_steering, late_speed = np.array(sent)[delay, :, everyone].T
         world.advance(late_steering, late_speed, moving)
+        been_there = been_there | (world.x >= turns[:, 0] - TURN_EARLIER_M)
         still = np.where((speed == 0) & (np.abs(world.speed) < 0.001), still + 1, 0)
         distance = distance_to_goal(world.goal_in_car_frame())
         for end, now in (
@@ -174,7 +207,7 @@ def park_all(
         ):
             ends[moving & now] = end
             moving = moving & ~now
-    last_goal = world.goal_in_car_frame()
+    last_goal, last_turn = world.goal_in_car_frame(), world.in_car_frame(turns)
     columns = {k: np.array(v) for k, v in log.items()}
     return [
         ParkingRun(
@@ -183,9 +216,25 @@ def park_all(
             tuple(float(v[i]) for v in first_goal),
             tuple(float(v[i]) for v in last_goal),
             **{k: v[: steps[i], i] for k, v in columns.items()},
+            first_turn=None if first_been_there[i] else tuple(float(v[i]) for v in first_turn),
+            last_turn=None if been_there[i] else tuple(float(v[i]) for v in last_turn),
+            from_turn_m=lots[i].from_turn_m,
         )
         for i in range(count)
     ]
+
+
+def way_left_m(
+    runs: list[ParkingRun], goals: np.ndarray, turns: list[Place | None], curve_m: float
+) -> np.ndarray:
+    """Shortest way to the goal, by the place to change direction if the car has not been there.
+
+    The shortest way alone goes through parked cars. So it would be a mistake to drive past a space.
+    """
+    straight_there = shortest_way_m(*goals, curve_m)
+    to_turn = shortest_way_m(*np.array([turn or (0.0, 0.0, 0.0) for turn in turns]).T, curve_m)
+    from_turn = np.array([run.from_turn_m for run in runs])
+    return np.where([turn is None for turn in turns], straight_there, to_turn + from_turn)
 
 
 def scores(runs: list[ParkingRun], config: EvolveParkingConfig, time_limit_s: float) -> np.ndarray:
@@ -194,12 +243,16 @@ def scores(runs: list[ParkingRun], config: EvolveParkingConfig, time_limit_s: fl
     last = np.array([run.last_goal for run in runs]).T
     away = distance_to_goal(tuple(last), config.turn_cost_m)
     if config.curve_m:
-        left_over = shortest_way_m(*last, config.curve_m) / shortest_way_m(*first, config.curve_m)
+        way = way_left_m(runs, first, [run.first_turn for run in runs], config.curve_m)
+        left_over = way_left_m(runs, last, [run.last_turn for run in runs], config.curve_m)
+        left_over /= np.maximum(way, config.closer_from_m)
+        most = 2.0  # driving away costs points
     else:
         left_over = away / distance_to_goal(tuple(first), config.turn_cost_m)
+        most = 1.0
     ends = np.array([run.end for run in runs])
     times = np.array([run.time_s for run in runs])
-    points = config.closer * (1 - np.minimum(left_over, 1.0))
+    points = config.closer * (1 - np.minimum(left_over, most))
     points += config.precise * np.exp(-away / config.precise_m)
     points += (ends == "parked") * (config.parked + config.quick * (1 - times / time_limit_s))
     return points - (ends == "hit") * config.hit_punishment

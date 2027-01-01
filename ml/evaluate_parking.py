@@ -20,7 +20,7 @@ import numpy as np
 
 from car.config import CONFIG_DIR, EvolveParkingConfig, ParkingConfig, load_config
 from ml.evaluate import record_test_use
-from ml.evolve_parking import drive_all
+from ml.evolve_parking import FULL, drive_all
 from ml.park import ParkingRun
 from sim.parking import generate_lot
 
@@ -62,14 +62,18 @@ def summary(results: list[Result]) -> str:
 
 
 def choose(
-    run_dir: Path, way: str, hidden: int, pool: ProcessPoolExecutor, errors: float
+    run_dir: Path, way: str, hidden: int, pool: ProcessPoolExecutor, errors: bool
 ) -> np.ndarray:
-    """The car of the last generations that parks most often in the lots for choosing."""
+    """The car of the last generations that parks most often in the lots for choosing.
+
+    If several park equally often, it is the quickest of them.
+    """
     best = np.load(run_dir / "best.npz")["weights"]
     candidates = best[-CANDIDATES:]
-    runs = drive_all(candidates, list(CHOICE_LOTS), way, 1.0, hidden, pool, errors)
+    runs = drive_all(candidates, list(CHOICE_LOTS), way, FULL, hidden, pool, errors=errors)
     parked = [sum(r.end == "parked" for r in car) for car in runs]
-    winner = int(np.argmax(parked))
+    times = [np.mean([r.time_s for r in car]) for car in runs]
+    winner = min(range(len(runs)), key=lambda i: (-parked[i], times[i]))
     generation = len(best) - len(candidates) + winner
     print(f"chosen: best car of generation {generation}, {parked[winner]} of {len(CHOICE_LOTS)}")
     return candidates[winner]
@@ -93,13 +97,12 @@ def main() -> None:
         if chosen_file.exists():
             chosen = np.load(chosen_file)["weights"]
         else:
-            chosen = choose(args.run, way, hidden, pool, float(info.get("errors", False)))
+            chosen = choose(args.run, way, hidden, pool, info.get("errors", False))
             np.savez_compressed(chosen_file, weights=chosen)
         if args.final_test:
             record_test_use(f"parking {way}{name}, {args.run.name}", args.final_test)
-        runs = drive_all(
-            np.array([first, chosen]), list(lots), way, 1.0, hidden, pool, float(args.errors)
-        )
+        pair = np.array([first, chosen])
+        runs = drive_all(pair, list(lots), way, FULL, hidden, pool, errors=args.errors)
     report = {}
     for label, car in zip(("generation 0", "chosen car"), runs, strict=True):
         results = results_of(car, lots, way)

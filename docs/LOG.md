@@ -731,3 +731,55 @@ the space, within 10 degrees, and standing still for half a second.
 - The car knows its place exactly, and the sensors have no noise. Errors must be added before a real car.
 - Only parked cars can be hit. There are no kerbs or walls, and the other free spaces may be crossed.
 - This is one evolution with one seed. Another seed could turn out differently.
+
+## M9C Evolving to park: backwards (2027-01-01)
+
+The car drives past the space, stops, and reverses into it.
+
+| 50 lots | Target | Chosen car | Best car of generation 0 |
+|---|---|---|---|
+| Validation lots | - | 50 of 50 | 0 of 50 |
+| **Final lots, used once** | 45 of 50 | **50 of 50** | 0 of 50 |
+| of these, right angle | - | 22 of 22 | 0 of 22 |
+| of these, slanted | - | 28 of 28 | 0 of 28 |
+
+Parking took 9.4 s on average and 11.4 s at most, and nothing was touched. The evolution had 151
+generations of 240 cars with 16 drives each (579,840 drives). It was planned for 600 generations and
+stopped by hand, because the cars had been parking in all lots at full difficulty for about 40 of them.
+
+**What was needed.** The settings for forwards got stuck: no car ever drove past the space first. It took
+about a dozen attempts, all judged on training lots. What made the difference:
+- **Score:** the straight distance makes driving past the space look like a mistake. Now the score counts
+  the shortest way that a car can drive (Reeds and Shepp, 1990, in `ml/shortest_way.py`), by the place
+  where a good way changes direction. This is a hint about how to park, as are the easy starts.
+- **Easy starts:** they now move out gradually, and the car is already rolling as it would be there.
+- **Spread of the children:** it grew until nearly all of them were broken and the population forgot how to
+  park. It is now limited to 0.2. Children that parked went from about 300 to over 1,600 of 3,840.
+- **One network for every move.** At the same place the car must first drive forwards and later backwards.
+  With the first drive done for it, a network that was stuck parked in 92 to 97 of 100 lots at full
+  difficulty. So one network drives until the car stops, and a second one does the rest (556 weights).
+- **One thing after the other:** first getting into the space, then the drive past it.
+
+The attempts were not repeated one by one with other seeds, so the share of each change is not measured.
+Cars that park forwards have one network and are unchanged: 50 of 50 validation lots after all changes.
+
+**Limits:** the same as for forwards. The forwards evolution was not repeated with the new settings.
+
+## M9C Parking with the errors of a real car (2027-01-01)
+
+Until now, a parking car knew its place exactly and its sensors were perfect. `--errors` adds what
+`configs/parking_errors.yaml` lists, different in every lot: the space is up to 3 cm and 3 degrees from
+where the car thinks it is, 1 cm sensor noise, up to 0.15 s delay, slower or faster steering, wheels up
+to 2 degrees off, and up to 15% wrong speed. **These sizes are assumed, nothing was measured.** Delay,
+steering and wheel angle have the ranges of M8.
+
+| 50 validation lots, parked | Without errors | With errors |
+|---|---|---|
+| Forwards, evolved without errors | 50 | **4** |
+| Forwards, evolved with errors | 50 | **48** |
+| Backwards, evolved without errors | 50 | 25 |
+
+No forwards car touched anything. The evolution with errors had 300 generations of 240 cars with 8
+drives each, and the errors grew with the difficulty of the lots. The final lots were not used for this.
+
+Backwards and sideways still have to be evolved with errors.

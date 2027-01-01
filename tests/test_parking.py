@@ -13,6 +13,7 @@ from car.config import (
 )
 from car.interfaces import Command
 from car.surround import free_space_m, ring_zones, slice_rad
+from ml.shortest_way import shortest_way_m
 from sim.parking import (
     CAR_HALF_LENGTH_M,
     CAR_HALF_WIDTH_M,
@@ -55,7 +56,7 @@ def test_easy_lots_start_near_the_space_on_a_way_that_the_car_can_drive(way: str
     for lot in lots(way, 40, 0.0):
         assert math.dist(lot.start[:2], lot.goal[:2]) < 0.26
         # From share 1 to 0 in small steps: straight or in one curve, and never sideways
-        way_in = [_on_the_way_in(lot.goal, way, 0.8, share) for share in np.linspace(1, 0, 200)]
+        way_in = [_on_the_way_in(lot.goal, way, 0.8, share)[0] for share in np.linspace(1, 0, 200)]
         assert way_in[0] == pytest.approx((-0.8, 0.0, 0.0), abs=1e-9)
         step = max(math.dist(a[:2], b[:2]) for a, b in zip(way_in, way_in[1:], strict=False))
         for a, b in zip(way_in, way_in[1:], strict=False):
@@ -82,6 +83,7 @@ def test_every_lot_is_fair(way: str, difficulty: float) -> None:
     assert not at_start.hit.any()
     at_goal = batch(some)
     at_goal.x, at_goal.y, at_goal.heading = np.array([lot.goal for lot in some]).T.copy()
+    at_goal.speed, at_goal.steer = np.zeros((2, len(some)))  # easy lots start moving
     assert at_goal.in_space().all()
     for _ in range(10):
         at_goal.advance(nothing, nothing, nothing == 0)
@@ -239,7 +241,7 @@ def test_errors_change_the_car_but_not_where_the_space_really_is() -> None:
     n = 3
     errors = Errors(
         goal=np.array([[0.0, 0, 0], [0.02, 0, 0], [0, 0, 0]]),
-        sensor_noise_m=0.0,
+        sensor_noise_m=np.zeros(n),
         delay_s=np.zeros(n),
         steer_lag_scale=np.ones(n),
         steer_offset_rad=np.array([0.0, 0.0, 0.03]),
@@ -255,6 +257,42 @@ def test_errors_change_the_car_but_not_where_the_space_really_is() -> None:
     driven = world.x - begin
     assert driven[1] == pytest.approx(driven[0] / 2, rel=0.02)
     assert world.heading[2] > world.heading[0] + 0.05
+
+
+def test_easy_lots_start_on_the_move_and_full_ones_standing() -> None:
+    for way in WAYS:
+        for seed in range(40):
+            full = generate_lot(seed, way, CONFIG)
+            assert full.start_speed_mps == pytest.approx(0, abs=1e-9)
+            easy = generate_lot(seed, way, CONFIG, 0.0)
+            assert easy.start_speed_mps == pytest.approx(0.3 if way == "forwards" else -0.3)
+    # A car that keeps its speed and steering stays on its way, here in the curve into the space
+    lot = next(
+        lot
+        for seed in range(200)
+        if abs((lot := generate_lot(seed, "backwards", CONFIG, 0.4)).start_curvature) > 1
+    )
+    world = batch([lot])
+    steering, speed = world.steer / CAR.max_steer_rad, world.speed.copy()
+    before = shortest_way_m(*world.goal_in_car_frame(), 0.37)[0]
+    for _ in range(10):
+        world.advance(steering, speed, np.ones(1, dtype=bool))
+    driven = 0.3 * 10 / CAR.control_rate_hz
+    after = shortest_way_m(*world.goal_in_car_frame(), 0.37)[0]
+    assert before - after == pytest.approx(driven, rel=0.15)
+
+
+def test_an_easy_lot_can_start_at_the_beginning_of_the_way() -> None:
+    for way in WAYS:
+        for seed in range(20):
+            lot = generate_lot(seed, way, CONFIG, 0.0, whole_way=True)
+            assert lot.start == pytest.approx((-CONFIG.start_before_m[0], 0.0, 0.0), abs=1e-9)
+            assert lot.start_speed_mps == pytest.approx(0, abs=1e-9)
+            near = generate_lot(seed, way, CONFIG, 0.0)
+            assert (lot.goal, lot.parked) == (near.goal, near.parked)
+            assert generate_lot(seed, way, CONFIG, 1.0, whole_way=True) == generate_lot(
+                seed, way, CONFIG
+            )
 
 
 def test_easy_lots_never_start_far_out() -> None:
