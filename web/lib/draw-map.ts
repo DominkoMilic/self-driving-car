@@ -1,4 +1,5 @@
 import { obstaclesOf, OBSTACLE_COLOUR, rayColour, raysOf, type Layers } from "./obstacles.ts";
+import { aidBands, isLit, LEVEL_COLOURS, warningsOf } from "./parking-aid.ts";
 import type { Scene, SceneItem } from "./player.ts";
 import type { Replay } from "./replay.ts";
 import { fillPieces, trackShape, type Point, type Square } from "./track.ts";
@@ -48,10 +49,12 @@ export function drawMap(
   time: number,
   pixel: number,
   layers: Layers,
+  clock: number,
 ): void {
   const { bounds } = trackShape(replay.meta.tracks[scene.track], replay.meta.road);
   g.drawImage(trackImage(replay, scene.track, g.canvas.width), 0, 0);
   if (layers.rays) drawRays(g, replay, bounds, scene, time);
+  if (layers.levels) drawLevels(g, replay, bounds, scene, time, clock);
   if (layers.obstacles) drawObstacles(g, replay, bounds, scene);
   for (const item of scene.items) drawCar(g, replay, bounds, item, time, pixel);
   drawLabels(g, replay, bounds, scene.items, time, pixel);
@@ -66,6 +69,26 @@ function drawRays(
       g.fillStyle = `rgb(${[red, green, blue].map((v) => Math.round(255 * v)).join(" ")} / ${alpha})`;
       fillPieces(g, [corners.map(([x, y]) => toCanvas(view, g.canvas.width, x, y))]);
     }
+  }
+}
+
+function drawLevels(
+  g: CanvasRenderingContext2D, replay: Replay, view: Square, scene: Scene, time: number, clock: number,
+): void {
+  if (!replay.obstacles) return;
+  const bands = aidBands(replay.obstacles.meta.aid);
+  for (const { drive } of scene.items) {
+    const { x, y, heading } = replay.pose(drive, time);
+    const [cos, sin] = [Math.cos(heading), Math.sin(heading)];
+    const place = ([ahead, left]: Point) =>
+      toCanvas(view, g.canvas.width, x + ahead * cos - left * sin, y + ahead * sin + left * cos);
+    warningsOf(replay, drive, time).forEach(({ level }, sensor) => {
+      bands[sensor].forEach((band, i) => {
+        if (!isLit(i + 1, level, clock)) return;
+        g.fillStyle = LEVEL_COLOURS[i];
+        fillPieces(g, [band.map(place)]);
+      });
+    });
   }
 }
 

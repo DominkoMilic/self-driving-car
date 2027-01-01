@@ -11,6 +11,7 @@ import type { Replay } from "@/lib/replay.ts";
 import type { Drive, ObstacleDrive } from "@/lib/types.ts";
 import { CameraView } from "./camera-view";
 import { EntryList } from "./entry-list";
+import { ParkingAid } from "./parking-aid";
 import { ScoreChart } from "./score-chart";
 import { TrackMap } from "./track-map";
 import { Transport } from "./transport";
@@ -66,7 +67,7 @@ export function Player({ replay }: { replay: Replay }) {
   const { selection, time, playing } = state;
   const { source, view, gen, car, track } = selection;
   const scene = useMemo(() => buildScene(replay, selection), [replay, selection]);
-  const [layers, setLayers] = useState<Layers>({ obstacles: true, rays: true });
+  const [layers, setLayers] = useState<Layers>({ obstacles: true, rays: false, levels: true });
   const unit = UNITS[source];
 
   useEffect(() => {
@@ -137,7 +138,12 @@ export function Player({ replay }: { replay: Replay }) {
             />
             <Choice label="Display" options={DISPLAYS} value={display} onChange={setDisplay} />
             {source === "obstacles" && (
-              <div className="flex gap-x-5">
+              <div className="flex flex-wrap gap-x-5">
+                <Checkbox
+                  label="Distance levels"
+                  checked={layers.levels}
+                  onChange={(levels) => setLayers({ ...layers, levels })}
+                />
                 <Checkbox
                   label="Sensor rays"
                   checked={layers.rays}
@@ -165,6 +171,9 @@ export function Player({ replay }: { replay: Replay }) {
             </div>
             <aside className="flex min-w-0 flex-col gap-3.5">
               {view !== "best" && <Picker replay={replay} selection={selection} unit={unit} dispatch={dispatch} />}
+              {source === "obstacles" && view === "one" && layers.levels && (
+                <ParkingAid replay={replay} drive={entriesOf(replay, source)[gen].drives[track]} time={time} />
+              )}
               {view === "one" && (
                 <CameraView
                   replay={replay}
@@ -179,8 +188,12 @@ export function Player({ replay }: { replay: Replay }) {
           </div>
           {source === "obstacles" ? (
             <Note>
-              The coloured slices show what the sensors measured: blue means nothing within 2 m, and
-              yellow to red means something is near. Switch them off for a cleaner picture.
+              Distance levels work like the parking aid of a real car. Each of the 12 sensors shows the
+              free space between the body of the car and the nearest thing it sees. Level 1 starts at{" "}
+              {replay.obstacles!.meta.aid.limits.map((l) => Math.round(l * 100)).join(", then ")} cm for
+              level 5. The newest level blinks, and blinks faster when closer. They only inform: the
+              safety layer decides about stopping. Sensor rays show the raw measurements: blue means
+              nothing within 2 m, and yellow to red means something is near.
             </Note>
           ) : (
             <ScoreChart replay={replay} source={source} gen={gen} dispatch={dispatch} />

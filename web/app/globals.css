@@ -35,3 +35,18 @@
     outline-offset: 2px;
   }
 }
+
+/* The newest level of the parking aid */
+.aid-blink {
+  animation: aid-blink 1s step-end infinite;
+}
+@keyframes aid-blink {
+  60% {
+    opacity: 0.15;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .aid-blink {
+    animation: none;
+  }
+}

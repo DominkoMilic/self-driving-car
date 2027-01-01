@@ -93,7 +93,8 @@ best ones breed the next generation. `--resume` continues, also after raising `g
 `web/` is a Next.js app that plays back the recorded drives: all cars of a generation, one car
 with its camera view, or the best car of every generation together. **3D** shows the same drives
 with a free camera, a camera that follows a car, or the view from the car. **Avoiding obstacles**
-shows what the distance sensors measure, and can hide the sensor rays and the obstacles.
+shows what the distance sensors measure. Like the parking aid of a real car, it shows five distance
+levels in 12 directions. The levels, the sensor rays and the obstacles can be switched off.
 
 ```bash
 cd web

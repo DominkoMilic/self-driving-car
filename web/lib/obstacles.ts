@@ -5,7 +5,7 @@ import type { Point } from "./track.ts";
 import type { Drive, ObstacleDrive } from "./types.ts";
 
 /** What can be switched off for a cleaner picture. */
-export type Layers = { obstacles: boolean; rays: boolean };
+export type Layers = { obstacles: boolean; rays: boolean; levels: boolean };
 
 /** The same orange as in the simulator's camera. */
 export const OBSTACLE_COLOUR = "#c85a28";
@@ -50,6 +50,6 @@ export function raysOf(replay: Replay, drive: Drive, time: number): Ray[] {
 
 /** Blue and faint where nothing is seen, then from yellow to red. Values from 0 to 1. */
 export function rayColour(near: number): [number, number, number, number] {
-  if (near === 0) return [0.35, 0.7, 1, 0.1];
-  return [1, 0.85 * (1 - near) ** 1.5, 0.1, 0.45 + 0.3 * near];
+  if (near === 0) return [0.35, 0.7, 1, 0.06];
+  return [1, 0.85 * (1 - near) ** 1.5, 0.1, 0.3 + 0.25 * near];
 }

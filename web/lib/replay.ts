@@ -49,9 +49,20 @@ export class Replay {
   /** Distances in metres that the sensors measured at a step, one for every zone. */
   readings(drive: ObstacleDrive, step: number): number[] {
     const count = this.setups.get(drive)?.zones.length ?? 0;
+    return this.distances((this.obstacles?.meta.pathBytes ?? 0) + drive.scan + step * count, count);
+  }
+
+  /** Free space in metres from the body of the car, one for every sensor of the parking aid. */
+  spaces(drive: ObstacleDrive, step: number): number[] {
+    if (!this.obstacles) return [];
+    const { pathBytes, scanBytes, aid } = this.obstacles.meta;
+    const count = aid.angles.length;
+    return this.distances(pathBytes + scanBytes + drive.aid + step * count, count);
+  }
+
+  private distances(first: number, count: number): number[] {
     if (!this.obstacles) return [];
     const { meta, bytes } = this.obstacles;
-    const first = meta.pathBytes + drive.scan + step * count;
     return [...bytes.subarray(first, first + count)].map((v) => v * meta.readingStep);
   }
 

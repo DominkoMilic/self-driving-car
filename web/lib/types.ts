@@ -24,11 +24,13 @@ export type ObstacleDrive = Drive & {
   obstacles: [number, number][];
   /** First reading of this drive. Every step has one reading per zone. */
   scan: number;
+  /** First free space of the parking aid. Every step has one per sensor. */
+  aid: number;
 };
 
 /** Sensors used in the obstacle drives. A zone is forward, left and direction, seen from the car. */
 export type Setup = {
-  id: "ring" | "front" | "none";
+  id: "ring" | "front" | "none" | "slow";
   zones: [number, number, number][];
   /** Angle that each zone covers. */
   slice: number;
@@ -45,6 +47,16 @@ export type ObstacleMeta = {
   obstacle: { radius: number; height: number };
   /** Size of the packed paths. The sensor readings follow them. */
   pathBytes: number;
+  /** Size of the sensor readings. The free spaces of the parking aid follow them. */
+  scanBytes: number;
+  aid: {
+    /** Direction of every sensor, 0 = ahead, positive = left. */
+    angles: number[];
+    /** Free space in metres where levels 1 to 5 begin. */
+    limits: number[];
+    /** The body: its middle ahead of the rear axle, half its length and half its width. */
+    body: [number, number, number];
+  };
   setups: Setup[];
 };
 
