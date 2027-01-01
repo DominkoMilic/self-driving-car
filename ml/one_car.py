@@ -7,7 +7,7 @@ Usage: uv run python -m ml.one_car build FORWARDS_RUN BACKWARDS_RUN SIDEWAYS_RUN
        uv run python -m ml.one_car test --lots 35000 1000
        uv run python -m ml.one_car test --lots 50000 3000 --final-test "why"
 
-`build` writes models/parking_car.npz. `test` drives in lots with all kinds of spaces mixed, with
+`build` writes models/parking_car.npz, `test` a report in runs/. It drives in lots with all kinds of spaces mixed, with
 the errors of a real car, and counts the lots that the car accepted.
 """
 
@@ -181,7 +181,8 @@ def main() -> None:
     print({k: v for k, v in report.items() if k not in ("failed", "groups")})
     for name, ends in report["groups"].items():
         print(f"  {name}: {ends}")
-    path = CAR_FILE.with_name(f"parking_car-lots-{first}-{count}.json")
+    path = Path("runs") / f"one-car-lots-{first}-{count}.json"
+    path.parent.mkdir(exist_ok=True)
     path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
 
 

@@ -2,10 +2,10 @@
 
 The full brief is `PLAN.md`. Read it before writing code. Its section 2 rules always apply.
 
-**Current milestone:** M9C (evolving to park): all three ways met the first target. Now making them
-reliable: 0 touches and at most 1 in 100 not parked in 3,000 new lots, with the errors of a real car.
-M9D (project history on the web page) is built, waiting for the owner check.
-Still open in M9C: the tuning runs for all three ways, that large test, and one car for all ways.
+**Current milestone:** the simulator part is finished. All three ways to park and the one car that chooses
+between them passed the owner's rule (0 touches, at most 1 in 100 not parked in 3,000 new lots).
+Next: M10 (Supek) needs the professor, M11 (real car) needs the owner's start signal.
+M9D (project history on the web page) is waiting for the owner check.
 
 ## Commands
 
@@ -33,6 +33,8 @@ uv run python -m ml.evaluate_parking runs/park-forwards-<time>/ # parking test
                                                                 # both: --errors for the errors of a real car
 uv run python -m ml.evaluate_parking RUN --errors --new-lots 32000 1000 --tries 3   # large test
 uv run python -m tools.build_parking runs/park-forwards-<time>/ # parking drives for the page
+uv run python -m ml.one_car test --lots 30000 1000              # the finished parking car, models/parking_car.npz
+uv run python -m tools.build_one_car                            # its drives for the page
 uv run python -m tools.build_history                            # numbers of the history pages
 uv run python -m tools.build_history --replays                  # and the drives you can watch there
 
@@ -52,7 +54,7 @@ Run scripts as modules from the repository root, e.g. `uv run python -m tools.pl
 - One branch per piece of work, named `feat/what-was-done`, merged into `main` in order.
 - Ask before pushing (the GitHub repository is public) and before adding a dependency.
 - `ml.evaluate --final-test REASON` uses the final test tracks, `ml.evaluate_parking --final-test
-  REASON` the final lots, and all new lots from seed 40,000 on. Only for a finished model.
+  REASON` the final lots, and all new lots from seed 40,000 on. Used so far: 40,000-43,499 and 50,000-53,199. Only for a finished model.
 - No hardware code (`car/real.py`) until the owner starts M11.
 
 - Every new training or evolution gets an entry in `docs/history.yaml`, failed ones too. A test checks

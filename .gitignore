@@ -5,6 +5,8 @@ runs/
 *.pth
 *.onnx
 *.onnx.data
+# The finished networks are small and belong to the project
+!models/*
 
 # Python
 .venv/
