@@ -11,7 +11,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from car.config import CarConfig, DistanceRingConfig, ParkingConfig
+from car.config import CarConfig, DistanceRingConfig, ParkingConfig, ParkingErrorsConfig
 from car.surround import PLACES_PER_SLICE, ring_zones, slice_rad
 from sim.obstacles import CAR_FRONT_M, CAR_HALF_WIDTH_M, CAR_REAR_M
 
@@ -176,11 +176,49 @@ def _drive(
     return x, y, heading
 
 
+@dataclass(frozen=True)
+class Errors:
+    """What is not perfect about every car of a batch. One value per car."""
+
+    goal: np.ndarray  # how far off x, y and heading of the goal are that the car believes in
+    sensor_noise_m: float
+    delay_s: np.ndarray
+    steer_lag_scale: np.ndarray
+    steer_offset_rad: np.ndarray
+    speed_scale: np.ndarray
+
+
+def random_errors(seeds: list[int], config: ParkingErrorsConfig, scale: float = 1.0) -> Errors:
+    """The same errors for the same lot. `scale` 0 is a perfect car."""
+    draws = np.array([np.random.default_rng([seed, 11]).uniform(size=7) for seed in seeds])
+
+    def around(column: int, limit: float) -> np.ndarray:
+        return scale * limit * (2 * draws[:, column] - 1)
+
+    def between(column: int, ends: tuple[float, float], perfect: float) -> np.ndarray:
+        return perfect + scale * (ends[0] + draws[:, column] * (ends[1] - ends[0]) - perfect)
+
+    place, turn = config.place_error_m, config.place_error_turn_rad
+    return Errors(
+        goal=np.stack([around(0, place), around(1, place), around(2, turn)], axis=1),
+        sensor_noise_m=scale * config.sensor_noise_m,
+        delay_s=between(3, config.delay_s, 0.0),
+        steer_lag_scale=between(4, config.steer_lag_scale, 1.0),
+        steer_offset_rad=between(5, config.steer_offset_rad, 0.0),
+        speed_scale=between(6, config.speed_scale, 1.0),
+    )
+
+
 class ParkingBatch:
     """Many cars, each in its own lot. Time moves for all of them together."""
 
     def __init__(
-        self, lots: list[Lot], car: CarConfig, ring: DistanceRingConfig, config: ParkingConfig
+        self,
+        lots: list[Lot],
+        car: CarConfig,
+        ring: DistanceRingConfig,
+        config: ParkingConfig,
+        errors: Errors | None = None,
     ) -> None:
         self._car = car
         self._ring = ring
@@ -203,6 +241,15 @@ class ParkingBatch:
         )
         self._goal = np.array([lot.goal for lot in lots])
         self._still_s = np.zeros(count)
+        self._steer_lag_s = np.full(count, car.steer_lag_s)
+        self._steer_offset = np.zeros(count)
+        self._speed_scale = np.ones(count)
+        self._believed_goal = self._goal
+        if errors:
+            self._steer_lag_s = self._steer_lag_s * errors.steer_lag_scale
+            self._steer_offset = errors.steer_offset_rad
+            self._speed_scale = errors.speed_scale
+            self._believed_goal = self._goal + errors.goal
 
         zones = ring_zones(ring)
         half = slice_rad(ring) / 2
@@ -218,12 +265,12 @@ class ParkingBatch:
         """One control period. Cars that are not `moving`, or that hit something, stay there."""
         c = self._car
         dt = c.physics_step_s
-        wanted_steer = np.clip(steering, -1.0, 1.0) * c.max_steer_rad
-        wanted_speed = np.clip(speed, -c.max_reverse_mps, c.max_speed_mps)
+        wanted_steer = np.clip(steering, -1.0, 1.0) * c.max_steer_rad + self._steer_offset
+        wanted_speed = np.clip(speed, -c.max_reverse_mps, c.max_speed_mps) * self._speed_scale
         steps = round(1 / c.control_rate_hz / dt)
         for _ in range(steps):
             go = moving & ~self.hit
-            steer = self.steer + (wanted_steer - self.steer) * dt / c.steer_lag_s
+            steer = self.steer + (wanted_steer - self.steer) * dt / self._steer_lag_s
             speed = self.speed + (wanted_speed - self.speed) * dt / c.speed_lag_s
             x = self.x + speed * np.cos(self.heading) * dt
             y = self.y + speed * np.sin(self.heading) * dt
@@ -241,11 +288,17 @@ class ParkingBatch:
     def parked(self) -> np.ndarray:
         return (self._still_s >= self._config.parked_time_s - 1e-9) & ~self.hit
 
-    def goal_in_car_frame(self) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-        """Where the car should end: forward, left, and how far it must still turn left."""
-        dx, dy = self._goal[:, 0] - self.x, self._goal[:, 1] - self.y
+    def goal_in_car_frame(
+        self, believed: bool = False
+    ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        """Where the car should end: forward, left, and how far it must still turn left.
+
+        `believed`: where the car thinks that this is.
+        """
+        goal = self._believed_goal if believed else self._goal
+        dx, dy = goal[:, 0] - self.x, goal[:, 1] - self.y
         cos, sin = np.cos(self.heading), np.sin(self.heading)
-        turn = np.remainder(self._goal[:, 2] - self.heading + np.pi, 2 * np.pi) - np.pi
+        turn = np.remainder(goal[:, 2] - self.heading + np.pi, 2 * np.pi) - np.pi
         return dx * cos + dy * sin, -dx * sin + dy * cos, turn
 
     def in_space(self) -> np.ndarray:

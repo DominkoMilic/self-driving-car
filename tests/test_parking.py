@@ -8,6 +8,7 @@ from car.config import (
     CarConfig,
     DistanceRingConfig,
     ParkingConfig,
+    ParkingErrorsConfig,
     load_config,
 )
 from car.interfaces import Command
@@ -17,11 +18,13 @@ from sim.parking import (
     CAR_HALF_WIDTH_M,
     SEEN_M,
     WAYS,
+    Errors,
     Lot,
     ParkingBatch,
     _on_the_way_in,
     corners_of,
     generate_lot,
+    random_errors,
 )
 from sim.physics import CarState, step
 
@@ -215,3 +218,40 @@ def test_parked_needs_the_right_direction_and_standing_still() -> None:
     backwards.y[:] = y + middle * math.sin(heading)
     backwards.heading[:] = heading + math.pi
     assert not backwards.in_space()[0]
+
+
+def test_random_errors_stay_in_their_ranges_and_scale() -> None:
+    ranges = load_config(ParkingErrorsConfig, CONFIG_DIR / "parking_errors.yaml")
+    seeds = list(range(300))
+    full, half = random_errors(seeds, ranges), random_errors(seeds, ranges, 0.5)
+    assert np.abs(full.goal[:, :2]).max() <= ranges.place_error_m
+    assert np.abs(full.goal[:, 2]).max() <= ranges.place_error_turn_rad
+    for name in ("delay_s", "steer_lag_scale", "steer_offset_rad", "speed_scale"):
+        values, (low, high) = getattr(full, name), getattr(ranges, name)
+        assert low <= values.min() < low + 0.1 * (high - low)
+        assert high - 0.1 * (high - low) < values.max() <= high
+    np.testing.assert_allclose(half.goal, full.goal / 2)
+    np.testing.assert_allclose(half.speed_scale - 1, (full.speed_scale - 1) / 2)
+
+
+def test_errors_change_the_car_but_not_where_the_space_really_is() -> None:
+    lot = generate_lot(3, "forwards", CONFIG)
+    n = 3
+    errors = Errors(
+        goal=np.array([[0.0, 0, 0], [0.02, 0, 0], [0, 0, 0]]),
+        sensor_noise_m=0.0,
+        delay_s=np.zeros(n),
+        steer_lag_scale=np.ones(n),
+        steer_offset_rad=np.array([0.0, 0.0, 0.03]),
+        speed_scale=np.array([1.0, 0.5, 1.0]),
+    )
+    world = ParkingBatch([lot] * n, CAR, RING, CONFIG, errors)
+    real, believed = world.goal_in_car_frame(), world.goal_in_car_frame(believed=True)
+    gap = np.hypot(real[0] - believed[0], real[1] - believed[1])
+    np.testing.assert_allclose(gap, [0, 0.02, 0], atol=1e-12)
+    begin = world.x.copy()
+    for _ in range(40):
+        world.advance(np.zeros(n), np.full(n, 0.2), np.ones(n, dtype=bool))
+    driven = world.x - begin
+    assert driven[1] == pytest.approx(driven[0] / 2, rel=0.02)
+    assert world.heading[2] > world.heading[0] + 0.05

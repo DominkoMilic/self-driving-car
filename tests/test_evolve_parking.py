@@ -4,7 +4,13 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from car.config import CONFIG_DIR, EvolveParkingConfig, ParkingConfig, load_config
+from car.config import (
+    CONFIG_DIR,
+    EvolveParkingConfig,
+    ParkingConfig,
+    ParkingErrorsConfig,
+    load_config,
+)
 from ml.evaluate_parking import CHOICE_LOTS, FINAL_LOTS, VALIDATION_LOTS
 from ml.evolve_parking import TRAINING_LOTS, Evolution, evolve, lots_for
 from ml.park import (
@@ -17,10 +23,11 @@ from ml.park import (
     score,
     weight_count,
 )
-from sim.parking import Lot, generate_lot
+from sim.parking import Lot, generate_lot, random_errors
 
 CONFIG = load_config(EvolveParkingConfig, CONFIG_DIR / "evolve_parking.yaml")
 PARKING = load_config(ParkingConfig, CONFIG_DIR / "parking.yaml")
+ERRORS = load_config(ParkingErrorsConfig, CONFIG_DIR / "parking_errors.yaml")
 LIMIT_S = PARKING.time_limit_s
 
 
@@ -141,3 +148,23 @@ def test_lots_get_harder_only_after_success(tmp_path: Path) -> None:
     )
     stats = evolve(easy, "forwards", tmp_path / "easy")
     assert [s["difficulty"] for s in stats] == pytest.approx([0.0, 0.02, 0.04])
+
+
+def test_a_car_without_errors_drives_as_before() -> None:
+    seeds = list(range(8))
+    some = [generate_lot(seed, "forwards", PARKING) for seed in seeds]
+    plain = park_all(cars(8), some, CONFIG.hidden)
+    perfect = park_all(cars(8), some, CONFIG.hidden, errors=random_errors(seeds, ERRORS, 0.0))
+    for a, b in zip(plain, perfect, strict=True):
+        assert a.end == b.end
+        np.testing.assert_allclose(a.x, b.x, atol=1e-9)
+
+
+def test_errors_change_the_drive_but_are_the_same_for_every_car_of_a_lot() -> None:
+    lot = generate_lot(3, "forwards", PARKING)
+    same = np.repeat(cars(1), 2, axis=0)
+    a, b = park_all(same, [lot, lot], CONFIG.hidden, errors=random_errors([3, 3], ERRORS))
+    plain = park_all(same[:1], [lot], CONFIG.hidden)[0]
+    np.testing.assert_allclose(a.x, b.x)
+    n = min(len(a.x), len(plain.x))
+    assert np.abs(a.x[:n] - plain.x[:n]).max() > 0.005

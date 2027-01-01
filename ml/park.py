@@ -28,7 +28,7 @@ from car.config import (
     ParkingConfig,
     load_config,
 )
-from sim.parking import Lot, ParkingBatch
+from sim.parking import Errors, Lot, ParkingBatch
 
 NEAR_M = 0.5
 INPUTS = 20
@@ -118,15 +118,22 @@ def park_all(
     car: CarConfig | None = None,
     ring: DistanceRingConfig | None = None,
     config: ParkingConfig | None = None,
+    errors: Errors | None = None,
 ) -> list[ParkingRun]:
     """Row i of the weights drives in lot i, until it has parked, hits something or runs late."""
     car = car or load_config(CarConfig, CONFIG_DIR / "car.yaml")
     ring = ring or load_config(DistanceRingConfig, CONFIG_DIR / "distance_ring.yaml")
     config = config or load_config(ParkingConfig, CONFIG_DIR / "parking.yaml")
-    world = ParkingBatch(lots, car, ring, config)
+    world = ParkingBatch(lots, car, ring, config, errors)
     side = np.array([lot.side for lot in lots], dtype=float)
     count = len(lots)
     steering, speed = np.zeros(count), np.zeros(count)
+    delay = np.zeros(count, dtype=int)
+    if errors:
+        delay = np.rint(errors.delay_s * car.control_rate_hz).astype(int)
+        rngs = [np.random.default_rng([lot.seed, 12]) for lot in lots]
+    sent = [(steering, speed)] * (1 + int(delay.max()))  # the newest command first
+    everyone = np.arange(count)
     steps = np.zeros(count, dtype=int)
     ends = np.full(count, "time limit", dtype="<U10")
     moving = np.ones(count, dtype=bool)
@@ -139,8 +146,13 @@ def park_all(
         if not moving.any():
             break
         spaces = world.free_space_m(moving)
+        if errors and errors.sensor_noise_m:
+            noise = np.stack([rng.standard_normal(spaces.shape[1]) for rng in rngs])
+            spaces = np.maximum(spaces + errors.sensor_noise_m * noise, 0.0)
         turned = world.heading - start
-        inputs = network_inputs(spaces, steering, speed, world.goal_in_car_frame(), turned, side)
+        inputs = network_inputs(
+            spaces, steering, speed, world.goal_in_car_frame(believed=True), turned, side
+        )
         mirrored, speed = commands(weights, inputs, hidden)
         steering = -side * mirrored
         for name, value in zip(
@@ -148,7 +160,9 @@ def park_all(
         ):
             log[name].append(value.copy())
         steps += moving
-        world.advance(steering, speed, moving)
+        sent = [(steering, speed), *sent[:-1]]
+        late_steering, late_speed = np.array(sent)[delay, :, everyone].T
+        world.advance(late_steering, late_speed, moving)
         still = np.where((speed == 0) & (np.abs(world.speed) < 0.001), still + 1, 0)
         distance = distance_to_goal(world.goal_in_car_frame())
         for end, now in (

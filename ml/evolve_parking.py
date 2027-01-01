@@ -25,10 +25,16 @@ from pathlib import Path
 
 import numpy as np
 
-from car.config import CONFIG_DIR, EvolveParkingConfig, ParkingConfig, load_config
+from car.config import (
+    CONFIG_DIR,
+    EvolveParkingConfig,
+    ParkingConfig,
+    ParkingErrorsConfig,
+    load_config,
+)
 from ml.dataset import git_commit
 from ml.park import ParkingRun, park_all, score, weight_count
-from sim.parking import WAYS, generate_lot
+from sim.parking import WAYS, generate_lot, random_errors
 
 TRAINING_LOTS = 10_000  # seeds below this number. The tests use higher ones.
 CHUNK = 160  # drives that one process calculates together
@@ -56,11 +62,19 @@ def lots_for(generation: int, way: str, config: EvolveParkingConfig) -> list[int
 
 
 def _drive(
-    weights: np.ndarray, seeds: list[int], way: str, difficulty: float, hidden: int
+    weights: np.ndarray,
+    seeds: list[int],
+    way: str,
+    difficulty: float,
+    hidden: int,
+    errors: float,
 ) -> list[ParkingRun]:
     config = load_config(ParkingConfig, CONFIG_DIR / "parking.yaml")
     lots = [generate_lot(seed, way, config, difficulty) for seed in seeds]
-    return park_all(weights, lots, hidden)
+    if errors == 0:
+        return park_all(weights, lots, hidden)
+    ranges = load_config(ParkingErrorsConfig, CONFIG_DIR / "parking_errors.yaml")
+    return park_all(weights, lots, hidden, errors=random_errors(seeds, ranges, errors))
 
 
 def drive_all(
@@ -70,12 +84,15 @@ def drive_all(
     difficulty: float,
     hidden: int,
     pool: Executor,
+    errors: float = 0.0,
 ) -> list[list[ParkingRun]]:
     """Every car parks in every lot."""
     weights = np.repeat(population, len(seeds), axis=0)
     every = seeds * len(population)
     jobs = [
-        pool.submit(_drive, weights[i : i + CHUNK], every[i : i + CHUNK], way, difficulty, hidden)
+        pool.submit(
+            _drive, weights[i : i + CHUNK], every[i : i + CHUNK], way, difficulty, hidden, errors
+        )
         for i in range(0, len(every), CHUNK)
     ]
     runs = [run for job in jobs for run in job.result()]
@@ -149,12 +166,17 @@ class Evolution:
 
 
 def evolve(
-    config: EvolveParkingConfig, way: str, run_dir: Path, workers: int | None = None
+    config: EvolveParkingConfig,
+    way: str,
+    run_dir: Path,
+    workers: int | None = None,
+    errors: bool = False,
 ) -> list[dict[str, float]]:
     (run_dir / "population").mkdir(parents=True)
     limit = load_config(ParkingConfig, CONFIG_DIR / "parking.yaml").time_limit_s
     info = {
         "way": way,
+        "errors": errors,
         "evolve": asdict(config),
         "weights": weight_count(config.hidden),
         "git_commit": git_commit(),
@@ -169,7 +191,8 @@ def evolve(
             start = time.perf_counter()
             population = evolution.population(generation)
             seeds = lots_for(generation, way, config)
-            runs = drive_all(population, seeds, way, difficulty, config.hidden, pool)
+            scale = difficulty if errors else 0.0  # the errors grow with the difficulty
+            runs = drive_all(population, seeds, way, difficulty, config.hidden, pool, scale)
             scores = np.array([np.mean([score(r, config, limit) for r in car]) for car in runs])
             evolution.learn(population, scores, generation)
             winner = int(np.argmax(scores))
@@ -227,11 +250,16 @@ def main() -> None:
     parser.add_argument("--config", type=Path, default=CONFIG_DIR / "evolve_parking.yaml")
     parser.add_argument("--runs-dir", type=Path, default=Path("runs"))
     parser.add_argument("--workers", type=int, help="processes, default: one per core")
+    parser.add_argument(
+        "--errors", action="store_true", help="with the errors of a real car, parking_errors.yaml"
+    )
     args = parser.parse_args()
     config = load_config(EvolveParkingConfig, args.config)
-    run_dir = args.runs_dir / time.strftime(f"park-{args.way}-%Y%m%d-%H%M%S")
+    run_dir = args.runs_dir / time.strftime(
+        f"park-{args.way}{'-errors' if args.errors else ''}-%Y%m%d-%H%M%S"
+    )
     print(f"{run_dir}: {config.population} cars with {weight_count(config.hidden)} weights each")
-    evolve(config, args.way, run_dir, args.workers)
+    evolve(config, args.way, run_dir, args.workers, args.errors)
 
 
 if __name__ == "__main__":

@@ -174,6 +174,17 @@ class EvolveConfig:
 
 
 @dataclass(frozen=True)
+class ParkingErrorsConfig:
+    place_error_m: float
+    place_error_turn_rad: float
+    sensor_noise_m: float
+    delay_s: Range
+    steer_lag_scale: Range
+    steer_offset_rad: Range
+    speed_scale: Range
+
+
+@dataclass(frozen=True)
 class EvolveParkingConfig:
     seed: int
     population: int
