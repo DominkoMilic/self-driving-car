@@ -33,6 +33,9 @@ from ml.park import scores as scores_of
 from sim.parking import WAYS, generate_lot
 
 TRAINING_LOTS = 10_000  # seeds below this number. The tests use higher ones.
+# Every fourth lot starts at the beginning of the way, however easy the lots are. Otherwise cars
+# that park backwards get used to reversing at once and never learn to drive forwards first.
+WHOLE_WAY_EVERY = 4
 CHUNK = 160  # drives that one process calculates together
 
 
@@ -58,10 +61,18 @@ def lots_for(generation: int, way: str, config: EvolveParkingConfig) -> list[int
 
 
 def _drive(
-    weights: np.ndarray, seeds: list[int], way: str, difficulty: float, hidden: int
+    weights: np.ndarray,
+    seeds: list[int],
+    whole_ways: list[bool],
+    way: str,
+    difficulty: float,
+    hidden: int,
 ) -> list[ParkingRun]:
     config = load_config(ParkingConfig, CONFIG_DIR / "parking.yaml")
-    lots = [generate_lot(seed, way, config, difficulty) for seed in seeds]
+    lots = [
+        generate_lot(seed, way, config, difficulty, whole)
+        for seed, whole in zip(seeds, whole_ways, strict=True)
+    ]
     return park_all(weights, lots, hidden)
 
 
@@ -76,8 +87,17 @@ def drive_all(
     """Every car parks in every lot."""
     weights = np.repeat(population, len(seeds), axis=0)
     every = seeds * len(population)
+    whole = [i % WHOLE_WAY_EVERY == 0 for i in range(len(seeds))] * len(population)
     jobs = [
-        pool.submit(_drive, weights[i : i + CHUNK], every[i : i + CHUNK], way, difficulty, hidden)
+        pool.submit(
+            _drive,
+            weights[i : i + CHUNK],
+            every[i : i + CHUNK],
+            whole[i : i + CHUNK],
+            way,
+            difficulty,
+            hidden,
+        )
         for i in range(0, len(every), CHUNK)
     ]
     runs = [run for job in jobs for run in job.result()]

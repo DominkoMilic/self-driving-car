@@ -55,13 +55,23 @@ class Lot:
     # Easy lots start the car in the middle of a good way, where it would already be moving
     start_speed_mps: float = 0.0
     start_curvature: float = 0.0  # 1 / radius of the curve it drives, positive to the left
+    # Where a good way changes from forwards to backwards, and how long it is from there
+    turn: tuple[float, float, float] | None = None
+    from_turn_m: float = 0.0
 
 
-def generate_lot(seed: int, way: str, config: ParkingConfig, difficulty: float = 1.0) -> Lot:
+def generate_lot(
+    seed: int,
+    way: str,
+    config: ParkingConfig,
+    difficulty: float = 1.0,
+    whole_way: bool = False,
+) -> Lot:
     """A random lot. Parking forwards and backwards uses right angles and slanted spaces.
 
     In an easier lot the car also starts nearer: somewhere on a good way into its space. So
-    evolution learns the end of the way first, and then more and more of it.
+    evolution learns the end of the way first, and then more and more of it. With `whole_way` it
+    starts at the beginning all the same.
     """
     if way not in WAYS:
         raise ValueError(f"way must be one of {WAYS}, not {way!r}")
@@ -119,11 +129,35 @@ def generate_lot(seed: int, way: str, config: ParkingConfig, difficulty: float =
     aside, turn = around(config.start_aside_m), around(config.start_turn_rad)
     # Never farther out than the difficulty. Otherwise most starts are easy and a few are not, and
     # the lots get harder although the cars never learned the hard part.
-    share = difficulty ** rng.uniform(1, 2)
+    share = 1.0 if whole_way else difficulty ** rng.uniform(1, 2)
     spare = max(length / 2 - CAR_HALF_LENGTH_M - 0.01, 0.0)
     (x, y, heading), speed, curvature = _on_the_way_in(goal, way, before, share, spare)
     start = (x, y + share * aside, heading + share * turn)
-    return Lot(seed, kind, way, lane, spaces, wanted, parked, start, goal, side, speed, curvature)
+    return Lot(
+        seed,
+        kind,
+        way,
+        lane,
+        spaces,
+        wanted,
+        parked,
+        start,
+        goal,
+        side,
+        speed,
+        curvature,
+        *_turn(goal, way, spare),
+    )
+
+
+def _turn(
+    goal: tuple[float, float, float], way: str, spare: float
+) -> tuple[tuple[float, float, float] | None, float]:
+    """Where a good way changes from forwards to backwards, and how long it is from there."""
+    if way == "forwards":
+        return None, 0.0
+    parts = _way_out(goal, 1) if way == "backwards" else _way_out_sideways(goal, spare)
+    return _drive(goal, parts, math.inf), sum(abs(length) for length, _ in parts)
 
 
 def _on_the_way_in(
@@ -257,9 +291,13 @@ class ParkingBatch:
 
     def goal_in_car_frame(self) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
         """Where the car should end: forward, left, and how far it must still turn left."""
-        dx, dy = self._goal[:, 0] - self.x, self._goal[:, 1] - self.y
+        return self.in_car_frame(self._goal)
+
+    def in_car_frame(self, places: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        """One place (x, y, heading) for every car, as the car sees it."""
+        dx, dy = places[:, 0] - self.x, places[:, 1] - self.y
         cos, sin = np.cos(self.heading), np.sin(self.heading)
-        turn = np.remainder(self._goal[:, 2] - self.heading + np.pi, 2 * np.pi) - np.pi
+        turn = np.remainder(places[:, 2] - self.heading + np.pi, 2 * np.pi) - np.pi
         return dx * cos + dy * sin, -dx * sin + dy * cos, turn
 
     def in_space(self) -> np.ndarray:

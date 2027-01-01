@@ -242,6 +242,19 @@ def test_easy_lots_start_on_the_move_and_full_ones_standing() -> None:
     assert before - after == pytest.approx(driven, rel=0.15)
 
 
+def test_an_easy_lot_can_start_at_the_beginning_of_the_way() -> None:
+    for way in WAYS:
+        for seed in range(20):
+            lot = generate_lot(seed, way, CONFIG, 0.0, whole_way=True)
+            assert lot.start == pytest.approx((-CONFIG.start_before_m[0], 0.0, 0.0), abs=1e-9)
+            assert lot.start_speed_mps == pytest.approx(0, abs=1e-9)
+            near = generate_lot(seed, way, CONFIG, 0.0)
+            assert (lot.goal, lot.parked) == (near.goal, near.parked)
+            assert generate_lot(seed, way, CONFIG, 1.0, whole_way=True) == generate_lot(
+                seed, way, CONFIG
+            )
+
+
 def test_easy_lots_never_start_far_out() -> None:
     """Parking backwards first needs driving forwards only when the car starts early on its way."""
 

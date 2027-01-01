@@ -15,6 +15,7 @@ from ml.park import (
     distance_to_goal,
     park_all,
     score,
+    way_left_m,
     weight_count,
 )
 from sim.parking import Lot, generate_lot
@@ -218,3 +219,36 @@ def test_with_its_memory_a_car_can_first_drive_forwards_and_then_only_backwards(
     assert x[turn] > lot.goal[0] + 0.15
     assert (np.diff(x[: turn - 2]) >= 0).all()
     assert (np.diff(x[turn + 1 :]) <= 0).all() and x[-1] < x[turn] - 0.3
+
+
+@pytest.mark.parametrize("way", ["backwards", "sideways"])
+def test_driving_past_the_space_brings_the_car_closer(way: str) -> None:
+    """Without the place to change direction, the shortest way would go through the parked cars."""
+    some = [generate_lot(seed, way, PARKING) for seed in range(12)]
+    straight = np.zeros((12, weight_count(1)))
+    straight[:, -1] = 1.0  # always forwards, which ends with "left" or the time limit
+    runs = park_all(straight, some, 1)
+    for lot, drive in zip(some, runs, strict=True):
+        assert drive.first_turn is not None and drive.last_turn is None
+        assert lot.turn is not None and lot.turn[0] > lot.start[0] + 0.5
+    still = park_all(np.zeros((12, weight_count(1))), some, 1)
+    before = way_left_m(still, *_lasts(still))
+    assert all(r.last_turn is not None for r in still)
+    # A car that stopped at the place to change direction has only the rest of the way left
+    there = [
+        dataclasses.replace(r, last_turn=None, last_goal=_seen(lot.goal, lot.turn))
+        for r, lot in zip(still, some, strict=True)
+    ]
+    after = way_left_m(there, *_lasts(there))
+    assert (after < before - 0.5).all()
+
+
+def _lasts(runs: list[ParkingRun]) -> tuple[np.ndarray, list, float]:
+    return np.array([r.last_goal for r in runs]).T, [r.last_turn for r in runs], CONFIG.curve_m
+
+
+def _seen(goal: tuple, place: tuple) -> tuple[float, float, float]:
+    dx, dy = goal[0] - place[0], goal[1] - place[1]
+    cos, sin = np.cos(place[2]), np.sin(place[2])
+    turn = float(np.remainder(goal[2] - place[2] + np.pi, 2 * np.pi) - np.pi)
+    return (dx * cos + dy * sin, -dx * sin + dy * cos, turn)
