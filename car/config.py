@@ -193,6 +193,7 @@ class SpaceFinderConfig:
     certain_m: float
     free_looks: int
     free_share: float
+    empty_share: float
     most_wrong_m: float
     taken_within_m: float
     end_missed_m: float

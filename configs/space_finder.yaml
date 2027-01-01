@@ -4,11 +4,12 @@ reach_m: 1.3              # from the middle of the space to both ends of that li
 certain_m: 0.02           # a sensor must see this much farther than a cell to call it free
 free_looks: 3             # a cell is free if it was seen free this many times,
 free_share: 0.1           # and in this part of all looks at it
+empty_share: 0.2          # a whole space is empty if its middle was free in this part of all looks
 most_wrong_m: 0.06        # a larger correction must be a mistake and is not used
 taken_within_m: 0.08      # a cell is taken if something was seen at most this much nearer than it
 end_missed_m: 0.025       # the gap is this much longer at each end than what was seen free
 # How certain everything is (standard deviations). The more certain it is, the more it counts.
 told_m: 0.017             # the place that the car was told. 0.03 at most, see parking_errors.yaml
 told_turn_deg: 1.7
-neighbour_m: 0.012        # parked cars do not stand exactly in the middle of their spaces
+neighbour_m: 0.0095       # parked cars do not stand exactly in the middle of their spaces
 slanted_m: 0.020          # and the corners of slanted cars are harder to measure

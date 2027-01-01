@@ -270,6 +270,7 @@ def evolve(
     """Continues where it stopped if `run_dir` already has generations.
 
     `start_from`: another run. Generation 0 is then spread around the middle of its last one.
+    Or a file with the `weights` of one car, and then it is spread around this car.
     """
     (run_dir / "population").mkdir(parents=True, exist_ok=True)
     limit = load_config(ParkingConfig, CONFIG_DIR / "parking.yaml").time_limit_s
@@ -285,8 +286,11 @@ def evolve(
     evolution = Evolution(config, NETWORKS[way])
     difficulty: Difficulty = (start_difficulty, start_difficulty)
     if start_from:
-        last = sorted((start_from / "population").glob("*.npy"))[-1]
-        middle = np.load(last)[0].astype(float)  # car 0 is the middle
+        if start_from.suffix == ".npz":
+            middle = np.load(start_from)["weights"].astype(float)
+        else:
+            last = sorted((start_from / "population").glob("*.npy"))[-1]
+            middle = np.load(last)[0].astype(float)  # car 0 is the middle
         # Cars from before every move had its own network begin with copies of their only one
         evolution.middle = np.resize(middle, evolution.middle.shape)
     stats: list[dict[str, float]] = []

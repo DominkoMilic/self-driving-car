@@ -181,6 +181,16 @@ class SpaceFinder:
         looks = np.max([self._looks[rows, one] for one in few], axis=0)
         return (taken >= self._config.free_looks) & (taken > self._config.free_share * looks)
 
+    def _empty(self) -> np.ndarray:
+        """Spaces that the car has looked through. What it measured there is no parked car."""
+        c = self._config
+        spaces = np.arange(-SPACES, SPACES + 1) * self._told.pitch_m[:, None]
+        cells = np.round((spaces + self._corner[:, None] + c.reach_m) / c.cell_m).astype(int)
+        inside = (cells >= 0) & (cells < self._cells)
+        cells = np.clip(cells, 0, self._cells - 1)
+        free, looks = (np.take_along_axis(v, cells, axis=1) for v in (self._free, self._looks))
+        return inside & (free >= c.free_looks) & (free > c.empty_share * looks)
+
     def found(self, told_goal: np.ndarray, rear_axle_m: float) -> np.ndarray:
         """The corrected goal of the rear axle: x, y and heading.
 
@@ -200,6 +210,7 @@ class SpaceFinder:
 
         # Depth and turn: a straight line through the ends of all parked cars that were seen
         seen = self._depths[..., 0] >= c.free_looks
+        seen &= ~self._empty()
         depth = np.where(seen, self._depths[..., 1] / np.maximum(self._depths[..., 0], 1), 0.0)
         place = np.arange(-SPACES, SPACES + 1) * told.pitch_m[:, None] + self._corner[:, None]
         w = seen * neighbour_sure
