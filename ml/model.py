@@ -5,35 +5,39 @@ from pathlib import Path
 import torch
 from torch import nn
 
+FIRST_LAYER = 24  # filters in the first layer of PilotNet
+
 
 class PilotNet(nn.Module):
     """Input: preprocessed RGB images, N x 3 x 66 x 200, values 0 to 255.
 
     Output: N steering values from -1 (right) to 1 (left). Normalisation happens inside,
-    so an exported model needs no extra step.
+    so an exported model needs no extra step. `width` scales the size of every hidden layer:
+    1 is the original network, 0.5 has about a quarter of its weights and 2 about four times.
     """
 
-    def __init__(self) -> None:
+    def __init__(self, width: float = 1.0) -> None:
         super().__init__()
+        a, b, c, d, e, f, g = (round(n * width) for n in (FIRST_LAYER, 36, 48, 64, 100, 50, 10))
         self.layers = nn.Sequential(
-            nn.Conv2d(3, 24, 5, stride=2),
+            nn.Conv2d(3, a, 5, stride=2),
             nn.ReLU(),
-            nn.Conv2d(24, 36, 5, stride=2),
+            nn.Conv2d(a, b, 5, stride=2),
             nn.ReLU(),
-            nn.Conv2d(36, 48, 5, stride=2),
+            nn.Conv2d(b, c, 5, stride=2),
             nn.ReLU(),
-            nn.Conv2d(48, 64, 3),
+            nn.Conv2d(c, d, 3),
             nn.ReLU(),
-            nn.Conv2d(64, 64, 3),
+            nn.Conv2d(d, d, 3),
             nn.ReLU(),
             nn.Flatten(),
-            nn.Linear(64 * 1 * 18, 100),
+            nn.Linear(d * 1 * 18, e),
             nn.ReLU(),
-            nn.Linear(100, 50),
+            nn.Linear(e, f),
             nn.ReLU(),
-            nn.Linear(50, 10),
+            nn.Linear(f, g),
             nn.ReLU(),
-            nn.Linear(10, 1),
+            nn.Linear(g, 1),
             nn.Tanh(),
         )
 
@@ -64,7 +68,10 @@ class TinyNet(nn.Module):
 def load_model(path: Path) -> nn.Module:
     """Build the network that a weights file belongs to."""
     weights = torch.load(path, map_location="cpu", weights_only=True)
-    model = TinyNet() if "hidden.weight" in weights else PilotNet()
+    if "hidden.weight" in weights:
+        model = TinyNet()
+    else:
+        model = PilotNet(len(weights["layers.0.weight"]) / FIRST_LAYER)
     model.load_state_dict(weights)
     return model
 

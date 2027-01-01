@@ -90,6 +90,7 @@ class RandomizeConfig:
 @dataclass(frozen=True)
 class TrainConfig:
     seed: int
+    width: float
     learning_rate: float
     batch_size: int
     mirror_probability: float
