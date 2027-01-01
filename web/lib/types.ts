@@ -75,13 +75,16 @@ export type LotData = {
   wanted: LotBox;
   /** Where the rear axle must end, and the direction. */
   goal: [number, number, number];
+  /** How the finished car chose to park here. */
+  way?: Way;
 };
 
 export type Way = "forwards" | "backwards" | "sideways";
 
 /** public/replay/parking-<way>.json, written by tools/build_parking.py. */
 export type ParkingMeta = {
-  way: Way;
+  /** "any": the finished car, which chooses the way for every lot. */
+  way: Way | "any";
   run: string;
   readingStep: number;
   /** Size of the packed paths. The free spaces of the parking aid follow them. */

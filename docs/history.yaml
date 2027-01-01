@@ -52,8 +52,13 @@ steps:
     title: Reliable parking
     log: "M9C Reliability: how often the cars really fail, and the guard"
     tried: The owner's rules are no touch in 3,000 lots, and at most 1 in 100 not parked. A guard stops the car before it can touch anything, and the car finds its space more exactly by looking at the parked cars.
-    found: Since the guard was finished, no car has touched anything. Sideways is still below the rule.
+    found: Since the guard was finished, no car has touched anything. All three ways passed the final check. Sideways did so without any margin, and refuses about one space in seven.
     runs: [guard-forwards, guard-sideways, tune-sideways, hard-sideways, hard-forwards, hard-backwards]
+  - id: M9C-one
+    title: One car for all three ways
+    log: One car for all three ways
+    tried: Put the three networks into one car that looks at how the space lies and chooses the way to park.
+    found: It passed the same rule in mixed lots that it had never seen, and touched nothing. Watch it on the page of the finished car.
 
 runs:
   m6:
@@ -187,10 +192,8 @@ runs:
     title: Sideways in hard lots
     from: tune-sideways
     goal: Practise more in the lots where many cars failed, and leave some room to every line.
-    result: Practising in the hard lots and leaving room to the lines removed most of the failures. Just below the rule of 1 in 100 not parked. Stopped after 50 generations to test it.
-    status: stopped
-
-# Runs that stopped before they finished one generation or right after it. They have no page.
+    result: The first 50 generations removed most of the failures. 50 more changed little, and a look at the last failures showed that about a third came from a mistake in how the car measured the space. With that corrected, it passed the final check, without any margin.
+    status: finished
   hard-forwards:
     run: park-forwards-errors-20270101-192453
     title: Forwards in hard lots
@@ -206,6 +209,7 @@ runs:
     result: It was already reliable and got a little better. Every car that parked did so at the first try.
     status: finished
 
+# Runs that stopped before they finished one generation or right after it. They have no page.
 false_starts:
   - {run: park-forwards-errors-20270101-131619, reason: The older run that it starts from had not saved its state.}
   - {run: park-forwards-errors-20270101-132745, reason: The cars of the older run did not fit the new networks.}

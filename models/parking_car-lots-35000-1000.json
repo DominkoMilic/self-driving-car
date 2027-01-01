@@ -1,0 +1,54 @@
+{
+  "first_lot": 35000,
+  "lots": 1054,
+  "accepted": 1000,
+  "git_commit": "6e5dac64f9af20fbe6d66bb429d45f13cda4b52d",
+  "ends": {
+    "parked": 997,
+    "refused": 54,
+    "outside": 3
+  },
+  "parked": 997,
+  "touched": 0,
+  "refused": 54,
+  "parked_at_first_try": 994,
+  "mean_time_s": 10.9,
+  "groups": {
+    "beside, sideways": {
+      "parked": 287,
+      "refused": 54,
+      "outside": 1
+    },
+    "right angle, backwards": {
+      "parked": 365,
+      "outside": 1
+    },
+    "slanted, backwards": {
+      "parked": 173
+    },
+    "slanted, forwards": {
+      "parked": 172,
+      "outside": 1
+    }
+  },
+  "failed": [
+    {
+      "lot": 35315,
+      "way": "sideways",
+      "end": "outside",
+      "off_goal_m": 0.043
+    },
+    {
+      "lot": 35439,
+      "way": "forwards",
+      "end": "outside",
+      "off_goal_m": 0.047
+    },
+    {
+      "lot": 35738,
+      "way": "backwards",
+      "end": "outside",
+      "off_goal_m": 0.023
+    }
+  ]
+}

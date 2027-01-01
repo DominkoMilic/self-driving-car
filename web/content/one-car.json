@@ -1,0 +1,40 @@
+{
+ "first_lot": 50000,
+ "lots": 3164,
+ "accepted": 3000,
+ "ends": {
+  "parked": 2983,
+  "refused": 164,
+  "stuck": 8,
+  "outside": 8,
+  "time limit": 1
+ },
+ "parked": 2983,
+ "touched": 0,
+ "refused": 164,
+ "parked_at_first_try": 2975,
+ "mean_time_s": 11.0,
+ "groups": {
+  "beside, sideways": {
+   "parked": 890,
+   "refused": 164,
+   "stuck": 3,
+   "outside": 3
+  },
+  "right angle, backwards": {
+   "parked": 1068,
+   "stuck": 5,
+   "outside": 1
+  },
+  "slanted, backwards": {
+   "parked": 527,
+   "outside": 1
+  },
+  "slanted, forwards": {
+   "parked": 498,
+   "outside": 3,
+   "time limit": 1
+  }
+ },
+ "weights": 1946
+}
