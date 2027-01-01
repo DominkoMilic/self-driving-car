@@ -21,12 +21,16 @@ from pathlib import Path
 import numpy as np
 import torch
 
-from car.config import CONFIG_DIR, DistanceSensorConfig, SafetyConfig, load_config
 from car.drive import control_step, safe_control_step
 from car.policy import load_network_policy
-from car.safety import SafetyLayer
-from ml.evaluate import VALIDATION_SEEDS, make_world, nominal_conditions
-from sim.obstacles import Obstacle, RaySensor, gap_m
+from ml.evaluate import (
+    VALIDATION_SEEDS,
+    make_safety,
+    make_sensor,
+    make_world,
+    nominal_conditions,
+)
+from sim.obstacles import Obstacle, gap_m
 from sim.track import Track
 
 COUNT = 50
@@ -74,10 +78,8 @@ def run(index: int, weights: str, randomized: bool, anywhere: bool, safe: bool) 
     world.obstacles.append(obstacle)
     world.reset(progress_m=place - direction * APPROACH_M, direction=direction)
 
-    sensor_config = load_config(DistanceSensorConfig, CONFIG_DIR / "distance_sensor.yaml")
-    sensor = RaySensor(sensor_config, world.obstacles, lambda: world.state)
+    sensor, safety = make_sensor(world), make_safety(world)
     period_s = world.control_period_s
-    safety = SafetyLayer(load_config(SafetyConfig, CONFIG_DIR / "safety.yaml"), period_s)
 
     end, top_speed = "time limit", 0.0
     while world.time_s < TIME_LIMIT_S and end == "time limit":

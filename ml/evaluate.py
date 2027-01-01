@@ -3,6 +3,7 @@
 Usage: uv run python -m ml.evaluate runs/train-<time>/best.pt
        uv run python -m ml.evaluate expert            (the automatic driver, to compare)
        add --randomize for other colours, light, camera mounting and delays in every run
+       add --safety to drive with the safety layer. There are no obstacles, so it must not stop
 
 Every track is driven in both directions from standstill on the centre line. A run ends when
 the laps are done, when the car leaves the road, or after a time limit. A track counts as
@@ -22,21 +23,26 @@ from pathlib import Path
 
 import cv2
 import numpy as np
+import onnx
 import torch
 
 from car.config import (
     CONFIG_DIR,
     CameraConfig,
     CarConfig,
+    DistanceSensorConfig,
     RandomizeConfig,
+    SafetyConfig,
     TrackConfig,
     load_config,
 )
-from car.drive import control_step
-from car.interfaces import Frame
+from car.drive import control_step, safe_control_step
+from car.interfaces import Command, Frame
 from car.policy import Policy, load_network_policy
+from car.safety import SafetyLayer
 from ml.dataset import SEED_RANGES, git_commit
 from sim.expert import Expert
+from sim.obstacles import RaySensor
 from sim.randomize import Conditions, randomize
 from sim.texture import world_to_texture
 from sim.track import generate_track
@@ -62,7 +68,7 @@ class Drive:
 
     seed: int
     direction: int  # 1 = counter-clockwise, -1 = clockwise
-    end: str  # "finished", "off track" or "time limit"
+    end: str  # "finished", "off track", "time limit" or "emergency stop"
     laps: int
     distance_m: float  # net distance along the track
     backward_m: float  # total distance driven the wrong way
@@ -75,15 +81,41 @@ class Drive:
     center_error: list[float]
 
 
-def drive(world: World, policy: Policy, seed: int, direction: int, laps: int = LAPS) -> Drive:
+def make_sensor(world: World) -> RaySensor:
+    config = load_config(DistanceSensorConfig, CONFIG_DIR / "distance_sensor.yaml")
+    return RaySensor(config, world.obstacles, lambda: world.state)
+
+
+def make_safety(world: World) -> SafetyLayer:
+    config = load_config(SafetyConfig, CONFIG_DIR / "safety.yaml")
+    return SafetyLayer(config, world.control_period_s)
+
+
+def drive(
+    world: World,
+    policy: Policy,
+    seed: int,
+    direction: int,
+    laps: int = LAPS,
+    *,
+    use_safety: bool = False,
+) -> Drive:
     """Let the policy drive until the laps are done or the run fails."""
     period_s = world.control_period_s
+    safety, sensor = make_safety(world), make_sensor(world)
     world.reset(direction=direction)
     log: list[tuple[float, ...]] = []
     end = "time limit"
     while world.time_s < TIME_LIMIT_S:
         state, center_error = world.state, world.center_error_m
-        _, command = control_step(world, world, policy)
+        if use_safety:
+            command = safe_control_step(world, sensor, world, policy, safety, lambda: world.time_s)
+            if command is None:
+                print(f"track {seed}: emergency stop, {safety.stop_reason}")
+                end = "emergency stop"
+                command = Command(steering=0.0, speed=0.0)
+        else:
+            _, command = control_step(world, world, policy)
         log.append(
             (
                 state.x_m,
@@ -94,6 +126,8 @@ def drive(world: World, policy: Policy, seed: int, direction: int, laps: int = L
                 center_error,
             )
         )
+        if end == "emergency stop":
+            break
         world.advance(period_s)
         if world.off_track:
             end = "off track"
@@ -141,7 +175,9 @@ def make_world(
     )
 
 
-def drive_track(seed: int, policy_name: str, device: str, randomized: bool = False) -> list[Drive]:
+def drive_track(
+    seed: int, policy_name: str, device: str, randomized: bool = False, use_safety: bool = False
+) -> list[Drive]:
     """Both directions on one track. Runs in a separate process."""
     torch.set_num_threads(1)
     # Policies only know the normal car and camera, as on a real car.
@@ -154,7 +190,7 @@ def drive_track(seed: int, policy_name: str, device: str, randomized: bool = Fal
             policy = expert_policy(world, Expert(track, car, direction))
         else:
             policy = load_network_policy(Path(policy_name), camera, car, torch.device(device))
-        drives.append(drive(world, policy, seed, direction))
+        drives.append(drive(world, policy, seed, direction, use_safety=use_safety))
     return drives
 
 
@@ -164,10 +200,20 @@ def expert_policy(world: World, expert: Expert) -> Policy:
 
 
 def drive_all(
-    seeds: Sequence[int], policy_name: str, device: str, randomized: bool = False
+    seeds: Sequence[int],
+    policy_name: str,
+    device: str,
+    randomized: bool = False,
+    use_safety: bool = False,
 ) -> list[Drive]:
     """Drive every track, using all processor cores. The result does not depend on their number."""
-    job = partial(drive_track, policy_name=policy_name, device=device, randomized=randomized)
+    job = partial(
+        drive_track,
+        policy_name=policy_name,
+        device=device,
+        randomized=randomized,
+        use_safety=use_safety,
+    )
     workers = min(os.cpu_count() or 1, len(seeds))
     context = get_context("spawn")  # forking is unsafe once PyTorch has started threads
     with ProcessPoolExecutor(workers, mp_context=context) as pool:
@@ -232,7 +278,11 @@ def network_cost(weights: Path) -> dict[str, float]:
         start = time.perf_counter()
         policy(frame)
         times.append(time.perf_counter() - start)
-    count = sum(w.numel() for w in torch.load(weights, weights_only=True).values())
+    if weights.suffix == ".onnx":
+        constants = onnx.load(weights).graph.initializer
+        count = sum(int(np.prod(w.dims)) for w in constants if w.dims)
+    else:
+        count = sum(w.numel() for w in torch.load(weights, weights_only=True).values())
     return {"weights": count, "ms_per_image": round(float(np.median(times)) * 1000, 2)}
 
 
@@ -346,6 +396,7 @@ def main() -> None:
     parser.add_argument("--device", default="cpu", help="cpu is fastest for single images")
     parser.add_argument("--video-runs", type=int, default=3, help="0 = no video")
     parser.add_argument("--randomize", action="store_true", help="other conditions in every run")
+    parser.add_argument("--safety", action="store_true", help="drive with the safety layer")
     parser.add_argument(
         "--tracks", type=int, default=len(VALIDATION_SEEDS), help="validation tracks"
     )
@@ -364,11 +415,12 @@ def main() -> None:
         record_test_use(args.policy, args.final_test)
 
     start = time.perf_counter()
-    drives = drive_all(seeds, args.policy, args.device, args.randomize)
+    drives = drive_all(seeds, args.policy, args.device, args.randomize, args.safety)
     summary = {
         "policy": args.policy,
         "tracks_used": "final test" if args.final_test else "validation",
         "randomized": args.randomize,
+        "safety_layer": args.safety,
         "laps_required": LAPS,
         "git_commit": git_commit(),
         **({} if args.policy == EXPERT else network_cost(Path(args.policy))),
