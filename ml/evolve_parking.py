@@ -46,6 +46,7 @@ TRAINING_LOTS = 10_000  # seeds below this number. The tests use higher ones.
 Difficulty = tuple[float, float]
 FULL: Difficulty = (1.0, 1.0)
 NETWORKS = {"forwards": 2, "backwards": 2, "sideways": 3}  # one for every move, see ml/park.py
+HARD_BELOW = 0.85  # a lot is hard if a smaller part of the cars parked
 CHUNK = 160  # drives that one process calculates together
 
 
@@ -72,6 +73,11 @@ def setting_of(info: dict) -> Setting:
     if "setting" in info:
         return Setting(**info["setting"])
     return Setting(info.get("errors", False), info.get("guarded", False))
+
+
+def config_of(info: dict) -> EvolveParkingConfig:
+    """From the `config.json` of a run. Older runs had no hard lots."""
+    return EvolveParkingConfig(**{"hard_lots": 0, **info["evolve"]})
 
 
 def lots_for(generation: int, way: str, config: EvolveParkingConfig) -> list[int]:
@@ -118,6 +124,26 @@ def _drive(
         finder=finder if setting.finder else None,
         tries=setting.tries,
     )
+
+
+class HardLots:
+    """Lots in which many cars failed, to drive in them again. Rare problems need more practice."""
+
+    def __init__(self, seeds: np.ndarray | None = None) -> None:
+        self.seeds = [] if seeds is None else [int(seed) for seed in seeds]
+
+    def choose(self, generation: int, config: EvolveParkingConfig) -> list[int]:
+        rng = np.random.default_rng([config.seed, generation, 2])
+        count = min(config.hard_lots, len(self.seeds))
+        return [int(seed) for seed in rng.choice(self.seeds, count, replace=False)]
+
+    def learn(self, seeds: list[int], parked_share: np.ndarray) -> None:
+        """Where nobody parks there is nothing to learn, and where nearly all do neither."""
+        for seed, share in zip(seeds, parked_share, strict=True):
+            if seed in self.seeds:
+                self.seeds.remove(seed)
+            if 0 < share < HARD_BELOW:
+                self.seeds.append(seed)
 
 
 def drive_all(
@@ -293,6 +319,7 @@ def evolve(
             middle = np.load(last)[0].astype(float)  # car 0 is the middle
         # Cars from before every move had its own network begin with copies of their only one
         evolution.middle = np.resize(middle, evolution.middle.shape)
+    hard = HardLots()
     stats: list[dict[str, float]] = []
     best: list[np.ndarray] = []
     if (run_dir / "state.npz").exists():
@@ -302,11 +329,14 @@ def evolve(
         with np.load(run_dir / "state.npz") as state:
             evolution.set_state(state)
             difficulty = tuple(map(float, state["difficulty"]))
+            hard = HardLots(state["hard_lots"] if "hard_lots" in state else None)
     with ProcessPoolExecutor(workers or os.cpu_count(), mp_context=get_context("spawn")) as pool:
         for generation in range(len(stats), config.generations):
             start = time.perf_counter()
             population = evolution.population(generation)
             seeds = lots_for(generation, way, config)
+            again = [seed for seed in hard.choose(generation, config) if seed not in seeds]
+            seeds = again + seeds[len(again) :]
             whole = whole_ways(difficulty, config)
             runs = drive_all(
                 population, seeds, way, difficulty, config.hidden, pool, whole, setting
@@ -315,6 +345,7 @@ def evolve(
             scores = every.reshape(len(runs), -1).mean(axis=1)
             evolution.learn(population, scores, generation)
             winner = int(np.argmax(scores))
+            hard.learn(seeds, np.mean([[r.end == "parked" for r in car] for car in runs], axis=0))
             best.append(population[winner])
             ends = [r.end for car in runs for r in car]
             stats.append(
@@ -336,14 +367,20 @@ def evolve(
             s = stats[-1]
             difficulty = harder(difficulty, [r.end == "parked" for r in runs[0]], whole, config)
             save(run_dir, stats, np.array(best), population)
-            np.savez(run_dir / "state.npz", difficulty=difficulty, **evolution.state())
+            np.savez(
+                run_dir / "state.npz",
+                difficulty=difficulty,
+                hard_lots=np.array(hard.seeds, dtype=int),
+                **evolution.state(),
+            )
             print(
                 f"generation {generation:3d}  "
                 f"difficulty {s['difficulty']:.2f} {s['near_difficulty']:.2f}  "
                 f"best {s['best']:5.1f}  mean {s['mean']:5.1f}  "
                 f"best car parked {s['best_parked']}/{len(seeds)}  "
                 f"middle {s['middle']:5.1f} {s['middle_parked']}/{len(seeds)}  "
-                f"all {s['parked_runs']}/{len(ends)}  hit {s['hit_runs']}  {s['seconds']:.0f} s",
+                f"all {s['parked_runs']}/{len(ends)}  hit {s['hit_runs']}  "
+                f"hard {len(hard.seeds)}  {s['seconds']:.0f} s",
                 flush=True,
             )
     return stats
@@ -383,7 +420,7 @@ def main() -> None:
     config = load_config(EvolveParkingConfig, args.config)
     if args.resume:
         info = json.loads((args.resume / "config.json").read_text(encoding="utf-8"))
-        old = EvolveParkingConfig(**info["evolve"])
+        old = config_of(info)
         same = replace(config, generations=old.generations, near_until=old.near_until)
         if same != old or info["way"] != args.way:
             raise SystemExit("only `generations` and `near_until` may differ from the old run")

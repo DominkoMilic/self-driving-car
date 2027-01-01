@@ -220,6 +220,7 @@ class EvolveParkingConfig:
     population: int
     generations: int
     lots_per_generation: int
+    hard_lots: int
     hidden: int
     initial_std: float
     difficulty_step: float

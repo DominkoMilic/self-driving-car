@@ -58,7 +58,7 @@ Place = tuple[float, float, float]  # forward, left and turn, seen from the car
 
 @dataclass(frozen=True)
 class ParkingRun:
-    end: str  # "parked", "hit", "stuck", "left" or "time limit"
+    end: str  # "parked", "hit", "stuck", "outside", "left" or "time limit"
     time_s: float
     first_goal: Place
     last_goal: Place
@@ -161,6 +161,10 @@ def park_all(
     With a `guard`, it cannot drive faster than car/parking_guard.py allows. With a `finder` too, it
     corrects its wrong idea of where the space is, see car/space_finder.py.
 
+    With a `finder`, the car also judges by itself whether it has parked, as a real car must. It may
+    be wrong and stand "outside" the lines. If it stands still and knows that it is not inside, then
+    it is stuck.
+
     With more `tries`, a car that is stuck or late drives back and tries again. The time limit holds
     for every try.
     """
@@ -245,9 +249,12 @@ def park_all(
         been_there = been_there | (world.x >= turns[:, 0] - TURN_EARLIER_M)
         still = np.where((speed == 0) & (np.abs(world.speed) < 0.001), still + 1, 0)
         distance = distance_to_goal(world.goal_in_car_frame())
+        content = world.in_space(believed=True) if finding else np.ones(count, dtype=bool)
+        stuck = still >= STUCK_S * car.control_rate_hz
         for end, now in (
             ("hit", world.hit),
-            ("parked", world.parked),
+            ("parked", world.parked & content & ~again.going_back),
+            ("outside", stuck & content & (finding is not None) & ~again.going_back),
             ("left", distance > first + AWAY_M),
         ):
             ends[moving & now] = end
@@ -257,7 +264,7 @@ def park_all(
         began, still = np.where(ready, step + 1, began), np.where(ready, 0, still)
         tried += ready
         for end, now in (
-            ("stuck", still >= STUCK_S * car.control_rate_hz),
+            ("stuck", stuck & (still > 0)),
             ("time limit", step + 1 - began >= limit),
         ):
             failed = moving & now

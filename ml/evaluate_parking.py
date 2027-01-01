@@ -18,9 +18,9 @@ from pathlib import Path
 
 import numpy as np
 
-from car.config import CONFIG_DIR, EvolveParkingConfig, ParkingConfig, load_config
+from car.config import CONFIG_DIR, ParkingConfig, load_config
 from ml.evaluate import record_test_use
-from ml.evolve_parking import FULL, Setting, drive_all, setting_of
+from ml.evolve_parking import FULL, Setting, config_of, drive_all, setting_of
 from ml.park import ParkingRun
 from sim.parking import generate_lot
 
@@ -88,7 +88,7 @@ def main() -> None:
     parser.add_argument("--errors", action="store_true", help="with the errors of a real car")
     args = parser.parse_args()
     info = json.loads((args.run / "config.json").read_text(encoding="utf-8"))
-    way, hidden = info["way"], EvolveParkingConfig(**info["evolve"]).hidden
+    way, hidden = info["way"], config_of(info).hidden
     setting = setting_of(info)
     driving = replace(setting, errors=args.errors)
     lots = FINAL_LOTS if args.final_test else VALIDATION_LOTS

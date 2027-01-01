@@ -28,7 +28,7 @@ from car.config import (
     ParkingConfig,
     load_config,
 )
-from ml.evolve_parking import FULL, drive_all, setting_of
+from ml.evolve_parking import FULL, config_of, drive_all, setting_of
 from ml.park import ParkingRun, score
 from sim.parking import Box, Lot, generate_lot
 from tools.build_replay import HEADING_STEP_RAD, OUTPUT, STEERING_STEPS, Steps
@@ -102,7 +102,7 @@ def chosen_cars(generation: int, count: int, best: int) -> list[int]:
 
 def build(run_dir: Path, output: Path) -> None:
     info = json.loads((run_dir / "config.json").read_text(encoding="utf-8"))
-    config, way = EvolveParkingConfig(**info["evolve"]), info["way"]
+    config, way = config_of(info), info["way"]
     parking = load_config(ParkingConfig, CONFIG_DIR / "parking.yaml")
     ring = load_config(DistanceRingConfig, CONFIG_DIR / "distance_ring.yaml")
     car = load_config(CarConfig, CONFIG_DIR / "car.yaml")

@@ -6,6 +6,8 @@ import pytest
 
 from car.config import (
     CONFIG_DIR,
+    CarConfig,
+    DistanceRingConfig,
     EvolveParkingConfig,
     ParkingConfig,
     ParkingErrorsConfig,
@@ -13,7 +15,15 @@ from car.config import (
     load_config,
 )
 from ml.evaluate_parking import CHOICE_LOTS, FINAL_LOTS, VALIDATION_LOTS
-from ml.evolve_parking import TRAINING_LOTS, Evolution, evolve, harder, lots_for, whole_ways
+from ml.evolve_parking import (
+    TRAINING_LOTS,
+    Evolution,
+    HardLots,
+    evolve,
+    harder,
+    lots_for,
+    whole_ways,
+)
 from ml.park import (
     DEAD_ZONE_MPS,
     INPUTS,
@@ -26,7 +36,7 @@ from ml.park import (
     way_left_m,
     weight_count,
 )
-from sim.parking import Lot, generate_lot, random_errors
+from sim.parking import Lot, ParkingBatch, generate_lot, random_errors
 
 CONFIG = load_config(EvolveParkingConfig, CONFIG_DIR / "evolve_parking.yaml")
 PARKING = load_config(ParkingConfig, CONFIG_DIR / "parking.yaml")
@@ -367,3 +377,30 @@ def test_an_evolution_can_start_from_one_car(tmp_path: Path) -> None:
     evolve(tiny, "forwards", tmp_path / "new", 1, start_from=tmp_path / "car.npz")
     first = np.load(tmp_path / "new" / "population" / "000.npy")
     np.testing.assert_allclose(first, np.tile(car, (6, 1)), atol=1e-4)
+
+
+def test_hard_lots_come_again_until_most_cars_park_there() -> None:
+    config = dataclasses.replace(CONFIG, hard_lots=2)
+    hard = HardLots()
+    assert hard.choose(0, config) == []
+    hard.learn([5, 6, 7, 8], np.array([0.5, 0.95, 0.0, 0.8]))
+    assert sorted(hard.seeds) == [5, 8]  # in 7 nobody parked, in 6 nearly all did
+    assert sorted(hard.choose(1, config)) == [5, 8]
+    hard.learn([5, 8], np.array([0.9, 0.6]))
+    assert hard.seeds == [8]
+    assert HardLots(np.array(hard.seeds)).choose(2, config) == [8]
+
+
+def test_a_car_judges_by_itself_whether_it_has_parked() -> None:
+    """It stands perfectly in its space, but one of the cars was told a wrong place."""
+    lots = [generate_lot(3, "sideways", PARKING)] * 2
+    errors = random_errors(
+        [3, 3], load_config(ParkingErrorsConfig, CONFIG_DIR / "parking_errors.yaml")
+    )
+    errors = dataclasses.replace(errors, goal=np.array([[0.0, 0.0, 0.0], [0.0, 0.2, 0.0]]))
+    car = load_config(CarConfig, CONFIG_DIR / "car.yaml")
+    ring = load_config(DistanceRingConfig, CONFIG_DIR / "distance_ring.yaml")
+    world = ParkingBatch(lots, car, ring, PARKING, errors)
+    world.x, world.y, world.heading = (np.full(2, v) for v in lots[0].goal)
+    assert world.in_space().tolist() == [True, True]
+    assert world.in_space(believed=True).tolist() == [True, False]

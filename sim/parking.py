@@ -377,14 +377,18 @@ class ParkingBatch:
         """The cars now think that their goals are here: x, y and heading."""
         self._believed_goal = goal
 
-    def in_space(self) -> np.ndarray:
-        """Whether the whole body is inside the wanted space and points the right way."""
-        forward, left, turn = self.goal_in_car_frame()
+    def in_space(self, believed: bool = False) -> np.ndarray:
+        """Whether the whole body is inside the wanted space and points the right way.
+
+        `believed`: whether the car thinks so. It does not know exactly where the space is.
+        """
+        goal = self._believed_goal if believed else self._goal
+        turn = self.in_car_frame(goal)[2]
         cos, sin = np.abs(np.cos(turn)), np.abs(np.sin(turn))
         # The middle of the car, seen from the middle of the space
-        dx = self.x + CAR_MIDDLE_M * np.cos(self.heading) - self._space[:, 0]
-        dy = self.y + CAR_MIDDLE_M * np.sin(self.heading) - self._space[:, 1]
-        c, s = np.cos(self._goal[:, 2]), np.sin(self._goal[:, 2])
+        c, s = np.cos(goal[:, 2]), np.sin(goal[:, 2])
+        dx = self.x + CAR_MIDDLE_M * np.cos(self.heading) - (goal[:, 0] + CAR_MIDDLE_M * c)
+        dy = self.y + CAR_MIDDLE_M * np.sin(self.heading) - (goal[:, 1] + CAR_MIDDLE_M * s)
         along, across = np.abs(dx * c + dy * s), np.abs(-dx * s + dy * c)
         reach_along = CAR_HALF_LENGTH_M * cos + CAR_HALF_WIDTH_M * sin
         reach_across = CAR_HALF_LENGTH_M * sin + CAR_HALF_WIDTH_M * cos

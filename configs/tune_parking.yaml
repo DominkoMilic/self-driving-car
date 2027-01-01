@@ -1,11 +1,12 @@
 # The last part of the evolution of parking (M9C): cars that can already park learn to do it exactly.
 # Start from a good car with --start-from and --start-difficulty 1. The differences from
-# evolve_parking.yaml: fewer cars that drive in more lots, smaller changes, and more points for
+# evolve_parking.yaml: fewer cars that drive in more lots, half of them difficult, smaller changes, and more points for
 # standing exactly in the middle and straight.
 seed: 0
 population: 120
 generations: 600
 lots_per_generation: 32
+hard_lots: 16                 # of these, lots in which many cars of earlier generations failed
 hidden: 12                    # neurons of the network
 initial_std: 0.04             # spread of the random weights in generation 0
 # The evolution adapts the spread by itself, but never beyond this. Without a limit it grew until nearly
