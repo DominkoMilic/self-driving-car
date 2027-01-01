@@ -186,3 +186,35 @@ def test_lots_get_harder_only_after_success(tmp_path: Path) -> None:
     )
     stats = evolve(easy, "forwards", tmp_path / "easy")
     assert [s["difficulty"] for s in stats] == pytest.approx([0.0, 0.02, 0.04])
+
+
+def test_cars_from_before_the_memory_still_drive_the_same() -> None:
+    """A weight of 0 for the memory must give the same commands as a network without this input."""
+    hidden = CONFIG.hidden
+    split = (INPUTS + 1) * hidden
+    new = cars(5)
+    first = new[:, :split].reshape(5, INPUTS + 1, hidden)
+    first[:, INPUTS - 1] = 0
+    old = np.hstack([np.delete(first, INPUTS - 1, axis=1).reshape(5, -1), new[:, split:]])
+    new = np.hstack([first.reshape(5, -1), new[:, split:]])
+    inputs = np.random.default_rng(1).normal(0, 1, (5, INPUTS))
+    for a, b in zip(commands(old, inputs, hidden), commands(new, inputs, hidden), strict=True):
+        np.testing.assert_allclose(a, b, atol=1e-12)
+
+
+def test_with_its_memory_a_car_can_first_drive_forwards_and_then_only_backwards() -> None:
+    """One neuron, which says: forwards until the space is far enough behind, then never again."""
+    weights = np.zeros((1, weight_count(1)))
+    beside, memory, one = 15, INPUTS - 1, INPUTS
+    weights[0, [beside, memory, one]] = 20.0, -50.0, 4.0  # the neuron falls below 0 at -0.2 m
+    weights[0, one + 2] = 2.0  # from the neuron to the speed
+    lot = next(
+        lot
+        for seed in range(20)
+        if (lot := generate_lot(seed, "backwards", PARKING)).kind == "right angle"
+    )
+    x = park_all(weights, [lot], 1)[0].x
+    turn = int(np.argmax(x))
+    assert x[turn] > lot.goal[0] + 0.15
+    assert (np.diff(x[: turn - 2]) >= 0).all()
+    assert (np.diff(x[turn + 1 :]) <= 0).all() and x[-1] < x[turn] - 0.3
