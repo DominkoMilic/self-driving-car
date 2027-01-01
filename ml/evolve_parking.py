@@ -17,8 +17,9 @@ import math
 import os
 import time
 from collections import Counter
+from collections.abc import Mapping
 from concurrent.futures import Executor, ProcessPoolExecutor
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from functools import cache
 from multiprocessing import get_context
 from pathlib import Path
@@ -148,11 +149,24 @@ class Evolution:
         )
         self._step *= math.exp(c / self._damping * (length / self._normal_length - 1))
 
+    def state(self) -> dict[str, np.ndarray | float]:
+        """Everything that changes from generation to generation."""
+        names = ("middle", "_step", "_variance", "_step_path", "_path")
+        return {name.lstrip("_"): getattr(self, name) for name in names}
+
+    def set_state(self, state: Mapping[str, np.ndarray]) -> None:
+        self.middle = state["middle"]
+        self._step = float(state["step"])
+        self._variance = state["variance"]
+        self._step_path = state["step_path"]
+        self._path = state["path"]
+
 
 def evolve(
     config: EvolveParkingConfig, way: str, run_dir: Path, workers: int | None = None
 ) -> list[dict[str, float]]:
-    (run_dir / "population").mkdir(parents=True)
+    """Continues where it stopped if `run_dir` already has generations."""
+    (run_dir / "population").mkdir(parents=True, exist_ok=True)
     limit = load_config(ParkingConfig, CONFIG_DIR / "parking.yaml").time_limit_s
     info = {
         "way": way,
@@ -164,9 +178,16 @@ def evolve(
     evolution = Evolution(config)
     difficulty = 0.0
     stats: list[dict[str, float]] = []
-    best = []
+    best: list[np.ndarray] = []
+    if (run_dir / "state.npz").exists():
+        with (run_dir / "stats.csv").open(newline="", encoding="utf-8") as file:
+            stats = [{k: float(v) for k, v in row.items()} for row in csv.DictReader(file)]
+        best = list(np.load(run_dir / "best.npz")["weights"])
+        with np.load(run_dir / "state.npz") as state:
+            evolution.set_state(state)
+            difficulty = float(state["difficulty"])
     with ProcessPoolExecutor(workers or os.cpu_count(), mp_context=get_context("spawn")) as pool:
-        for generation in range(config.generations):
+        for generation in range(len(stats), config.generations):
             start = time.perf_counter()
             population = evolution.population(generation)
             seeds = lots_for(generation, way, config)
@@ -192,10 +213,11 @@ def evolve(
                     "seconds": time.perf_counter() - start,
                 }
             )
-            save(run_dir, stats, np.array(best), population)
             s = stats[-1]
             if s["middle_parked"] >= config.harder_when_parked * len(seeds):
                 difficulty = min(round(difficulty + config.difficulty_step, 6), 1.0)
+            save(run_dir, stats, np.array(best), population)
+            np.savez(run_dir / "state.npz", difficulty=difficulty, **evolution.state())
             print(
                 f"generation {generation:3d}  difficulty {s['difficulty']:.2f}  "
                 f"best {s['best']:5.1f}  mean {s['mean']:5.1f}  "
@@ -229,8 +251,16 @@ def main() -> None:
     parser.add_argument("--config", type=Path, default=CONFIG_DIR / "evolve_parking.yaml")
     parser.add_argument("--runs-dir", type=Path, default=Path("runs"))
     parser.add_argument("--workers", type=int, help="processes, default: one per core")
+    parser.add_argument("--resume", type=Path, metavar="RUN", help="continue this run")
     args = parser.parse_args()
     config = load_config(EvolveParkingConfig, args.config)
+    if args.resume:
+        info = json.loads((args.resume / "config.json").read_text(encoding="utf-8"))
+        old = EvolveParkingConfig(**info["evolve"])
+        if replace(config, generations=old.generations) != old or info["way"] != args.way:
+            raise SystemExit("only `generations` may differ from the run that is continued")
+        evolve(config, args.way, args.resume, args.workers)
+        return
     run_dir = args.runs_dir / time.strftime(f"park-{args.way}-%Y%m%d-%H%M%S")
     print(f"{run_dir}: {config.population} cars with {weight_count(config.hidden)} weights each")
     evolve(config, args.way, run_dir, args.workers)

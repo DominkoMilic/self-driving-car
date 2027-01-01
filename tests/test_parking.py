@@ -215,3 +215,14 @@ def test_parked_needs_the_right_direction_and_standing_still() -> None:
     backwards.y[:] = y + middle * math.sin(heading)
     backwards.heading[:] = heading + math.pi
     assert not backwards.in_space()[0]
+
+
+def test_easy_lots_never_start_far_out() -> None:
+    """Parking backwards first needs driving forwards only when the car starts early on its way."""
+
+    def starts(difficulty: float) -> np.ndarray:
+        lots = [generate_lot(seed, "backwards", CONFIG, difficulty) for seed in range(200)]
+        return np.array([lot.start[0] for lot in lots])
+
+    assert starts(0.3).min() > 0
+    assert starts(0.6).min() > starts(1.0).max()

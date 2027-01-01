@@ -1,8 +1,8 @@
 # Evolution of parking (M9C)
 seed: 0
 population: 240
-generations: 300
-lots_per_generation: 8
+generations: 600
+lots_per_generation: 16
 hidden: 12                    # neurons of the network
 initial_std: 0.3              # spread of the random weights in generation 0
 # The lots start easy. They get this much harder after every generation in which car 0, the middle of

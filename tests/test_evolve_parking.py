@@ -154,6 +154,20 @@ def test_a_small_evolution_runs_and_is_repeatable(tmp_path: Path) -> None:
     assert weights.shape == (2, weight_count(CONFIG.hidden))
 
 
+def test_a_continued_evolution_ends_like_one_without_a_break(tmp_path: Path) -> None:
+    small = dataclasses.replace(
+        CONFIG, population=12, generations=4, lots_per_generation=2, harder_when_parked=0.0
+    )
+    whole = evolve(small, "backwards", tmp_path / "whole")
+    evolve(dataclasses.replace(small, generations=2), "backwards", tmp_path / "parts")
+    parts = evolve(small, "backwards", tmp_path / "parts")
+    for a, b in zip(whole, parts, strict=True):
+        a.pop("seconds"), b.pop("seconds")
+        assert a == pytest.approx(b)
+    names = [tmp_path / run / "population" / "003.npy" for run in ("whole", "parts")]
+    np.testing.assert_array_equal(np.load(names[0]), np.load(names[1]))
+
+
 def test_lots_get_harder_only_after_success(tmp_path: Path) -> None:
     easy = dataclasses.replace(
         CONFIG, population=4, generations=3, lots_per_generation=2, harder_when_parked=0.0
