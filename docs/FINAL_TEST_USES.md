@@ -1,3 +1,4 @@
 # Uses of the final test tracks
 
 - 2027-01-01 00:54, `runs/m8-small/best.pt`, a786a3ac78921a6a140b866c5959591f94077754: M8 acceptance
+- 2027-01-01 01:07, `runs/m8-small/best.onnx`, b38aa61df72a6b9350e4a010b31726f8371ad5ce: M9 acceptance: the exported network must repeat the M8 result

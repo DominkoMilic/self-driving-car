@@ -2,7 +2,7 @@
 
 The full brief is `PLAN.md`. Read it before writing code. Its section 2 rules always apply.
 
-**Current milestone:** M9 (safety and export), then a 3D view for the web page. M8 is done.
+**Current milestone:** 3D view for the web page (`three` is approved). M9 is done.
 Still open from M6: training on `mps`, on the owner's Mac.
 
 ## Commands
@@ -19,6 +19,8 @@ uv run python -m tools.generate --split val --frames 4000       # writes data/va
 uv run python -m tools.inspect_data data/train                  # writes runs/inspect/
 uv run python -m ml.train                                       # writes runs/train-<time>/
 uv run python -m ml.evaluate runs/train-<time>/best.pt          # writes runs/eval-<time>/
+uv run python -m ml.export runs/train-<time>/best.pt           # writes best.onnx next to it
+uv run python -m tools.obstacle_test runs/train-<time>/best.onnx --randomize   # stop test
 uv run python -m ml.evolve                                      # writes runs/evolve-<time>/
 uv run python -m tools.build_replay                             # writes web/public/replay/
 
@@ -48,6 +50,7 @@ Run scripts as modules from the repository root, e.g. `uv run python -m tools.pl
 - Car frame: x forward, y left, origin at the centre of the rear axle.
 - `steering` is in [-1, 1] and **positive means left**. `speed` is in m/s, never negative.
 - Images are RGB `uint8`, height x width x 3.
+- On a real car, always drive with `safe_control_step`, never `control_step`.
 - `car/` never imports from `sim/` (checked by a test).
 - Images are cropped and resized only in `car/preprocess.py`.
 - Windows and keyboard input go through `pygame`, never OpenCV.

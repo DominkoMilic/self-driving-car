@@ -489,3 +489,56 @@ uv run python -m tools.generate --split train --frames 10000 --randomize \
 uv run python -m ml.train --data $R --extra data/dagger1 data/dagger2 --width 0.5 \
   --run-dir runs/m8-small
 ```
+
+## M9. Safety and export (2027-01-01)
+
+**Built:** the safety layer (`car/safety.py`, `configs/safety.yaml`), a control step that always uses
+it (`safe_control_step`), obstacles and a distance sensor (`sim/obstacles.py`), the stop test
+(`tools/obstacle_test.py`) and the ONNX export (`ml/export.py`).
+
+**Acceptance: passed.** All driving is with randomised conditions and the M8 network.
+
+| Check | Target | Result |
+|---|---|---|
+| ONNX against PyTorch, 500 validation images | less than 1e-4 | largest difference 2.4e-7 |
+| Every safety rule has its own test | yes | yes, `tests/test_safety.py` |
+| Stops before obstacles on straights | 50 of 50 | **50 of 50**, 0.21 to 0.44 m left |
+| ONNX repeats M8, final test tracks | 19 of 20 | **19 of 20**, the same run fails |
+| ONNX repeats M8, 100 validation tracks | 100 of 100 | 100 of 100 |
+
+On the validation tracks the paths of both versions differ by at most 0.2 mm.
+
+| Also measured | Result |
+|---|---|
+| The same stop test without the safety layer | 0 of 50, every obstacle was hit |
+| Obstacles at random places, bends included | **45 of 50** |
+| 100 validation tracks with the safety layer on, no obstacles | 100 of 100, no false stop |
+| Time per image on one core | 0.44 ms (PyTorch: 0.8 ms) |
+
+**What failed and why**
+- **Obstacles in bends:** 5 of 50 were hit. The sensor looks straight ahead in a 20 degree cone, so
+  in a bend it sees the obstacle only 0.15 to 0.20 m before the car, when about 0.6 m is needed.
+- An emergency stop in the very first step crashed the driving test. A new test found it. Fixed.
+- `test_dagger_lets_the_network_drive_and_records_what_the_expert_would_do`, from M8, sometimes
+  fails. It uses an untrained network with random weights and expects it to steer less than 0.2. In
+  4 of 24 tries the network steered up to 0.225. The code is correct, the test needs a fixed seed.
+  Not changed yet, because changing a test needs the owner's approval.
+
+**Decisions**
+- **Braking value:** the simulated car slows down exponentially and needs `speed * 0.25 s` to stop,
+  which is not the constant braking of the plan's formula. With `braking = 2.0 m/s2` and a margin of
+  0.15 m the formula covers the real stopping distance at every speed. A test checks this.
+- **Speed in the formula:** the car has no speed sensor, so the highest speed commanded in the last
+  second is used. This may stop a little early, never late.
+- **Steering rate limit:** 10 per second. The network needed at most 8.4 in 120,555 steps, so normal
+  driving is not changed.
+- The car does not move until the first valid distance reading.
+- "Straights": the tracks have no exactly straight parts. The obstacle stands where the road turns
+  least in the metre before it, at most 14 degrees.
+- **Exporter:** PyTorch's older ONNX exporter is used, because the new one needs `onnxscript`, which
+  is not an approved dependency. The older one is deprecated, so a later PyTorch may remove it.
+
+**Limits**
+- Sensor, car body and safety values are assumptions until M11. The sensor has no noise.
+- The safety layer runs in the same program as the network. If the program hangs, only a separate
+  motor cut-off helps (M11, step 2).
