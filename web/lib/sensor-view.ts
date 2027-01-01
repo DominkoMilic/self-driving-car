@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { OBSTACLE_COLOUR, rayColour, type Ray } from "./obstacles.ts";
 import { aidBands, isLit, LEVEL_COLOURS, type Warning } from "./parking-aid.ts";
 import type { Point } from "./track.ts";
-import type { ObstacleMeta } from "./types.ts";
+import type { Aid } from "./types.ts";
 
 /** Height of the sensors above the floor. */
 const RAY_HEIGHT_M = 0.035;
@@ -56,7 +56,7 @@ export class RayFan extends THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMate
 export class LevelRing extends THREE.Group {
   private readonly bands: THREE.Mesh[][];
 
-  constructor(aid: ObstacleMeta["aid"]) {
+  constructor(aid: Aid) {
     super();
     const materials = LEVEL_COLOURS.map(
       (color) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.85, toneMapped: false }),

@@ -1,8 +1,8 @@
 // What is shown and how playback moves on. Pure functions, used as a React reducer.
 import type { Replay } from "./replay.ts";
-import type { Car, Drive, Entry, Setup } from "./types.ts";
+import type { Car, Drive, Entry, ParkingMeta, Setup } from "./types.ts";
 
-export type Source = "evolution" | "training" | "obstacles";
+export type Source = "evolution" | "training" | "obstacles" | "parking";
 export type View = "all" | "one" | "best";
 
 export type Selection = {
@@ -11,6 +11,8 @@ export type Selection = {
   gen: number;
   car: number;
   track: number;
+  /** Which way of parking, as an index of Replay.parking. */
+  way: number;
   /** Also show the automatic driver. */
   ghost: boolean;
   /** Generations shown in the "best" view. */
@@ -52,7 +54,13 @@ export type SceneItem = {
   car?: number;
 };
 
-export type Scene = { track: number; items: SceneItem[]; duration: number };
+export type Scene = {
+  track: number | string;
+  items: SceneItem[];
+  duration: number;
+  /** The distance levels can be drawn. With many cars in one place they would cover each other. */
+  levels: boolean;
+};
 
 export const BEST_COLOUR = "#ffcf1f";
 export const CAR_COLOUR = "#c4d3dc";
@@ -69,8 +77,18 @@ const RAMP = [
 const MAX_NAMED = 12;
 const WAIT_S = 0.8;
 
+/** What is shown of the recorded drives. */
+export type Shown = Pick<Selection, "source" | "way">;
+
+export const parkingOf = (replay: Replay, { way }: Shown): ParkingMeta => replay.parking[way].meta;
+
+/** Learned over generations of many cars. */
+export const evolves = (source: Source): boolean => source === "evolution" || source === "parking";
+
 /** Generations, training rounds, or sensor setups. */
-export function entriesOf(replay: Replay, source: Source): Entry[] {
+export function entriesOf(replay: Replay, shown: Shown): Entry[] {
+  const { source } = shown;
+  if (source === "parking") return parkingOf(replay, shown).showcase;
   return source === "obstacles" ? setupEntries(replay) : replay.meta.showcase[source];
 }
 
@@ -89,15 +107,24 @@ const SETUP_NAMES: Record<Setup["id"], string> = {
   back: "Driving backwards",
 };
 
-export function entryName(replay: Replay, source: Source, gen: number): string {
+/** The number of a generation. Of the parking cars, not every generation is shown. */
+export const numberOf = (replay: Replay, shown: Shown, gen: number): number =>
+  shown.source === "parking" ? parkingOf(replay, shown).numbers[gen] : gen;
+
+/** The number of a car in its generation. */
+export const carNumber = (cars: Car[], index: number): number => cars[index].number ?? index;
+
+export function entryName(replay: Replay, shown: Shown, gen: number): string {
+  const { source } = shown;
   if (source === "obstacles") return SETUP_NAMES[replay.obstacles!.meta.setups[gen].id];
-  return `${source === "evolution" ? "Generation" : "Round"} ${gen}`;
+  return `${evolves(source) ? "Generation" : "Round"} ${numberOf(replay, shown, gen)}`;
 }
 
 /** The cars of one generation. A training round and a sensor setup have one. */
-export function carsOf(replay: Replay, source: Source, gen: number): Car[] {
-  if (source === "evolution") return replay.meta.generations[gen].cars;
-  return [{ ...entriesOf(replay, source)[gen], parents: [] }];
+export function carsOf(replay: Replay, shown: Shown, gen: number): Car[] {
+  if (shown.source === "evolution") return replay.meta.generations[gen].cars;
+  if (shown.source === "parking") return parkingOf(replay, shown).generations[gen].cars;
+  return [{ ...entriesOf(replay, shown)[gen], parents: [] }];
 }
 
 export const bestIndex = (cars: Entry[]): number =>
@@ -111,11 +138,12 @@ export function colourOf(gen: number, count: number): string {
 }
 
 /** Every 10th generation or every 5th training round, and the last one, or three sensor setups. */
-export function someGenerations(replay: Replay, source: Source): number[] {
-  const count = entriesOf(replay, source).length;
+export function someGenerations(replay: Replay, shown: Shown): number[] {
+  const { source } = shown;
+  const count = entriesOf(replay, shown).length;
   // The slow approach and driving backwards take another way, so they are not compared with the others at first
   if (source === "obstacles") return [0, 1, 2];
-  const every = { evolution: 10, training: 5 }[source];
+  const every = { evolution: 10, training: 5, parking: 10 }[source];
   return [...Array(count).keys()].filter((g) => g % every === 0 || g === count - 1);
 }
 
@@ -125,28 +153,36 @@ export function expertDrives(replay: Replay, { source, view, gen }: Selection): 
   return replay.meta.generations[gen].expert;
 }
 
+/** One drive for every track or parking lot that can be chosen. */
+export function choicesOf(replay: Replay, selection: Selection): Drive[] {
+  if (selection.source !== "parking") return expertDrives(replay, selection);
+  const { view, gen } = selection;
+  const entries = view === "best" ? entriesOf(replay, selection) : carsOf(replay, selection, gen);
+  return entries[0].drives;
+}
+
 export function buildScene(replay: Replay, selection: Selection): Scene {
   const { source, view, gen, track } = selection;
-  const expert = expertDrives(replay, selection)[track];
+  const choice = choicesOf(replay, selection)[track];
   const items: SceneItem[] = [];
-  if (selection.ghost) {
+  if (selection.ghost && source !== "parking") {
     const label = "automatic driver";
-    items.push({ drive: expert, colour: GHOST_COLOUR, strong: false, label, ghost: true });
+    items.push({ drive: choice, colour: GHOST_COLOUR, strong: false, label, ghost: true });
   }
   if (view === "best") {
-    const entries = entriesOf(replay, source);
+    const entries = entriesOf(replay, selection);
     const named = selection.shown.length <= MAX_NAMED;
     for (const g of selection.shown) {
       items.push({
         drive: entries[g].drives[track],
         colour: colourOf(g, entries.length),
         strong: named,
-        label: named ? (source === "obstacles" ? entryName(replay, source, g) : String(g)) : "",
+        label: named ? (source === "obstacles" ? entryName(replay, selection, g) : String(numberOf(replay, selection, g))) : "",
         ghost: false,
       });
     }
   } else {
-    const cars = carsOf(replay, source, gen);
+    const cars = carsOf(replay, selection, gen);
     const best = bestIndex(cars);
     const one = view === "one";
     // The best car last, so that it is drawn on top
@@ -156,14 +192,14 @@ export function buildScene(replay: Replay, selection: Selection): Scene {
         drive: cars[i].drives[track],
         colour: i === best ? BEST_COLOUR : one ? ONE_COLOUR : CAR_COLOUR,
         strong: one || i === best,
-        label: !one && i === best ? `best: car ${i}` : "",
+        label: !one && i === best ? `best: car ${carNumber(cars, i)}` : "",
         ghost: false,
         car: i,
       });
     }
   }
   const duration = Math.max(1, ...items.map((item) => replay.duration(item.drive)));
-  return { track: expert.track, items, duration };
+  return { track: choice.track, items, duration, levels: source === "obstacles" || items.length === 1 };
 }
 
 export function initialState(replay: Replay): PlayerState {
@@ -175,8 +211,9 @@ export function initialState(replay: Replay): PlayerState {
       gen: 0,
       car: 0,
       track: 0,
+      way: 0,
       ghost: false,
-      shown: someGenerations(replay, "evolution"),
+      shown: someGenerations(replay, { source: "evolution", way: 0 }),
     },
     time: 0,
     playing: false,
@@ -189,38 +226,38 @@ export function initialState(replay: Replay): PlayerState {
 function select(state: PlayerState, change: Partial<Selection>, keepTime = false): PlayerState {
   const { replay, selection: old } = state;
   const next = { ...old, ...change };
-  if (next.source !== old.source) {
+  if (next.source !== old.source || next.way !== old.way) {
     next.gen = 0;
     next.car = 0;
-    next.shown = someGenerations(replay, next.source);
+    next.shown = someGenerations(replay, next);
     if (next.source === "training" && next.view === "all") next.view = "best";
     if (next.source === "obstacles") next.view = "one";
   }
-  const cars = carsOf(replay, next.source, next.gen);
+  const cars = carsOf(replay, next, next.gen);
   if (next.view === "one" && old.view !== "one" && change.car === undefined) {
     next.car = bestIndex(cars);
   }
   next.car = Math.min(next.car, cars.length - 1);
   // The shared tracks are more than the tracks of one generation
-  next.track = Math.min(next.track, expertDrives(replay, next).length - 1);
-  const moved = (["source", "view", "gen", "car", "track"] as const).some((k) => next[k] !== old[k]);
+  next.track = Math.min(next.track, choicesOf(replay, next).length - 1);
+  const moved = (["source", "way", "view", "gen", "car", "track"] as const).some((k) => next[k] !== old[k]);
   const time = moved && !keepTime ? 0 : Math.min(state.time, buildScene(replay, next).duration);
   return { ...state, selection: next, time, waited: 0 };
 }
 
 export function reducer(state: PlayerState, action: Action): PlayerState {
   const { replay, selection } = state;
-  const count = entriesOf(replay, selection.source).length;
+  const count = entriesOf(replay, selection).length;
   switch (action.type) {
     case "select":
       return select(state, action.change, action.keepTime);
     case "go": {
       const { gen } = action;
       if (gen < 0 || gen >= count) return state;
-      return select(state, { gen, car: bestIndex(carsOf(replay, selection.source, gen)) });
+      return select(state, { gen, car: bestIndex(carsOf(replay, selection, gen)) });
     }
     case "open": {
-      const view = selection.source === "evolution" ? "all" : "one";
+      const view = evolves(selection.source) ? "all" : "one";
       const shown = selection.view === "best" ? select(state, { view }) : state;
       return reducer(shown, { type: "go", gen: action.gen });
     }

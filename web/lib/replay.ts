@@ -1,4 +1,11 @@
-import type { Drive, Meta, ObstacleDrive, ObstacleMeta, Setup } from "./types.ts";
+import { lotShape } from "./lot.ts";
+import { trackShape, type TrackShape } from "./track.ts";
+import type {
+  Aid, Drive, LotData, Meta, ObstacleDrive, ObstacleMeta, ParkingMeta, Setup, Way,
+} from "./types.ts";
+
+/** Ways of parking with recorded drives in public/replay/. */
+export const WAYS: Way[] = ["forwards"];
 
 export type Path = {
   count: number;
@@ -17,27 +24,47 @@ export type Pose = {
   done: boolean;
 };
 
-/** The drives with obstacles, which are saved in files of their own. */
+/** Drives in files of their own: first the packed paths, then the readings of the sensors. */
 export type ObstacleRuns = { meta: ObstacleMeta; bytes: Uint8Array };
+export type ParkingRuns = { meta: ParkingMeta; bytes: Uint8Array };
+/** Where the drives of such a file are found. */
+type File = { bytes: Uint8Array; steps: Int8Array; aid: Aid; aidStart: number; readingStep: number };
 
 /** The recorded drives. Nothing is simulated here, only read back. */
 export class Replay {
   readonly meta: Meta;
   private readonly steps: Int8Array;
   readonly obstacles: ObstacleRuns | null;
-  private readonly obstacleSteps: Int8Array;
+  /** One for every way of parking that has evolved. */
+  readonly parking: ParkingRuns[];
   private readonly setups = new Map<Drive, Setup>();
+  private readonly files = new Map<Drive, File>();
   private readonly paths = new Map<Drive, Path>();
 
-  constructor(meta: Meta, steps: Int8Array, obstacles: ObstacleRuns | null = null) {
+  constructor(
+    meta: Meta, steps: Int8Array, obstacles: ObstacleRuns | null = null, parking: ParkingRuns[] = [],
+  ) {
     this.meta = meta;
     this.steps = steps;
     this.obstacles = obstacles;
-    this.obstacleSteps = new Int8Array(
-      obstacles?.bytes.slice(0, obstacles.meta.pathBytes).buffer ?? new ArrayBuffer(0),
-    );
-    for (const setup of obstacles?.meta.setups ?? []) {
-      for (const drive of setup.drives) this.setups.set(drive, setup);
+    this.parking = parking;
+    const fileOf = ({ meta: own, bytes }: ObstacleRuns | ParkingRuns, aidStart: number): File => ({
+      bytes, aidStart, aid: own.aid, readingStep: own.readingStep,
+      steps: new Int8Array(bytes.slice(0, own.pathBytes).buffer),
+    });
+    if (obstacles) {
+      const file = fileOf(obstacles, obstacles.meta.pathBytes + obstacles.meta.scanBytes);
+      for (const setup of obstacles.meta.setups) {
+        for (const drive of setup.drives) {
+          this.setups.set(drive, setup);
+          this.files.set(drive, file);
+        }
+      }
+    }
+    for (const runs of parking) {
+      const file = fileOf(runs, runs.meta.pathBytes);
+      const cars = [...runs.meta.generations.flatMap((g) => g.cars), ...runs.meta.showcase];
+      for (const { drives } of cars) for (const drive of drives) this.files.set(drive, file);
     }
   }
 
@@ -46,24 +73,40 @@ export class Replay {
     return this.setups.get(drive);
   }
 
+  /** The parking aid of a drive that has one. */
+  aidOf(drive: Drive): Aid | undefined {
+    return drive.aid === undefined ? undefined : this.files.get(drive)?.aid;
+  }
+
+  /** The parking lot of a drive or a scene. Tracks are not parking lots. */
+  lotOf(track: number | string): LotData | undefined {
+    return this.parking.find(({ meta }) => track in meta.lots)?.meta.lots[track];
+  }
+
+  /** The white markings of a track or a parking lot, and the floor around them. */
+  shape(track: number | string): TrackShape {
+    const lot = this.lotOf(track);
+    return lot ? lotShape(lot) : trackShape(this.meta.tracks[track], this.meta.road);
+  }
+
   /** Distances in metres that the sensors measured at a step, one for every zone. */
   readings(drive: ObstacleDrive, step: number): number[] {
     const count = this.setups.get(drive)?.zones.length ?? 0;
-    return this.distances((this.obstacles?.meta.pathBytes ?? 0) + drive.scan + step * count, count);
+    return this.distances(drive, (this.obstacles?.meta.pathBytes ?? 0) + drive.scan + step * count, count);
   }
 
   /** Free space in metres from the body of the car, one for every sensor of the parking aid. */
-  spaces(drive: ObstacleDrive, step: number): number[] {
-    if (!this.obstacles) return [];
-    const { pathBytes, scanBytes, aid } = this.obstacles.meta;
-    const count = aid.angles.length;
-    return this.distances(pathBytes + scanBytes + drive.aid + step * count, count);
+  spaces(drive: Drive, step: number): number[] {
+    const file = this.files.get(drive);
+    if (!file || drive.aid === undefined) return [];
+    const count = file.aid.angles.length;
+    return this.distances(drive, file.aidStart + drive.aid + step * count, count);
   }
 
-  private distances(first: number, count: number): number[] {
-    if (!this.obstacles) return [];
-    const { meta, bytes } = this.obstacles;
-    return [...bytes.subarray(first, first + count)].map((v) => v * meta.readingStep);
+  private distances(drive: Drive, first: number, count: number): number[] {
+    const file = this.files.get(drive);
+    if (!file) return [];
+    return [...file.bytes.subarray(first, first + count)].map((v) => v * file.readingStep);
   }
 
   /** Unpacks one path. See class Steps in tools/build_replay.py for the format. */
@@ -72,7 +115,7 @@ export class Replay {
     const known = this.paths.get(drive);
     if (known) return known;
     const { meta } = this;
-    const steps = this.setups.has(drive) ? this.obstacleSteps : this.steps;
+    const steps = this.files.get(drive)?.steps ?? this.steps;
     const column = steps.length / 4;
     const path: Path = {
       count,
@@ -134,9 +177,13 @@ export async function loadReplay(base = "/replay"): Promise<Replay> {
     return new Response(packed.pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
   };
   const read = async (name: string) => (await get(`${base}/${name}.json`)).json();
-  const [meta, steps, obstacleMeta, obstacleBytes] = await Promise.all([
-    read("meta"), unpack("steps"), read("obstacles"), unpack("obstacles"),
+  const runs = async (name: string) => {
+    const [meta, bytes] = await Promise.all([read(name), unpack(name)]);
+    return { meta, bytes: new Uint8Array(bytes) };
+  };
+  const [meta, steps, obstacles, parking] = await Promise.all([
+    read("meta"), unpack("steps"), runs("obstacles"),
+    Promise.all(WAYS.map((way) => runs(`parking-${way}`))),
   ]);
-  const obstacles = { meta: obstacleMeta, bytes: new Uint8Array(obstacleBytes) };
-  return new Replay(meta, new Int8Array(steps), obstacles);
+  return new Replay(meta, new Int8Array(steps), obstacles, parking);
 }

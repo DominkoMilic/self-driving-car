@@ -2,7 +2,7 @@
 // calculated by the simulator's sensors and is only played back here.
 import type { Replay } from "./replay.ts";
 import type { Point } from "./track.ts";
-import type { Drive, ObstacleDrive, ObstacleMeta } from "./types.ts";
+import type { Aid, Drive } from "./types.ts";
 
 /** Level 1 (far) to level 5 (very close). */
 export const LEVEL_COLOURS = ["#4caf50", "#b5cc34", "#ffcf1f", "#f5821f", "#e5262b"];
@@ -20,10 +20,10 @@ export const levelAt = (space: number, limits: number[]): number =>
 
 /** One warning per sensor, or an empty list for drives without a parking aid. */
 export function warningsOf(replay: Replay, drive: Drive, time: number): Warning[] {
-  if (!replay.obstacles || !replay.setupOf(drive)) return [];
-  const { limits } = replay.obstacles.meta.aid;
+  const limits = replay.aidOf(drive)?.limits;
+  if (!limits) return [];
   const { step } = replay.pose(drive, time);
-  return replay.spaces(drive as ObstacleDrive, step).map((space) => ({ space, level: levelAt(space, limits) }));
+  return replay.spaces(drive, step).map((space) => ({ space, level: levelAt(space, limits) }));
 }
 
 /** Every level up to the current one is lit, and the newest one blinks. `clock` is in seconds. */
@@ -49,7 +49,7 @@ export function atSpace(angle: number, space: number, halfLength: number, halfWi
  * The outline of every level of every sensor, forward and left of the rear axle. An object of
  * level 3 really stands in the band of level 3.
  */
-export function aidBands({ angles, limits, body }: ObstacleMeta["aid"]): Point[][][] {
+export function aidBands({ angles, limits, body }: Aid): Point[][][] {
   const [forward, halfLength, halfWidth] = body;
   const half = Math.PI / angles.length - SLICE_GAP_RAD;
   const arc = (angle: number, space: number): Point[] =>

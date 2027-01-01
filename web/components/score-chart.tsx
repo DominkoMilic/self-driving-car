@@ -1,7 +1,7 @@
 "use client";
 
 import { memo, useState, type Dispatch, type PointerEvent } from "react";
-import type { Action, Source } from "@/lib/player.ts";
+import { evolves, parkingOf, type Action, type Selection } from "@/lib/player.ts";
 import type { Replay } from "@/lib/replay.ts";
 import { Note, Title } from "./ui";
 import { useWidth } from "./use-width";
@@ -15,8 +15,22 @@ const LEVELS = [0, 25, 50, 75, 100];
 
 type Series = { name: string; colour: string; dashed?: boolean; values: number[] };
 type Table = { head: string[]; rows: string[][] };
+type Data = { series: Series[]; numbers: number[]; table: Table };
 
-function chartData(replay: Replay, source: Source): { series: Series[]; table: Table } {
+function parkingData(replay: Replay, selection: Selection): Data {
+  const { stats, numbers } = parkingOf(replay, selection);
+  const series: Series[] = [
+    { name: "Best car", colour: "var(--color-best)", values: stats.map((s) => s.best) },
+    { name: "Average car", colour: "var(--color-mean)", values: stats.map((s) => s.mean) },
+  ];
+  const rows = stats.map((s, i) =>
+    [String(numbers[i]), s.best.toFixed(1), s.mean.toFixed(1), `${s.parked} of ${s.runs}`]);
+  return { series, numbers, table: { head: ["Generation", "Best car", "Average car", "Parked"], rows } };
+}
+
+function chartData(replay: Replay, selection: Selection): Data {
+  const { source } = selection;
+  if (source === "parking") return parkingData(replay, selection);
   const { stats, showcase } = replay.meta;
   const evolution = source === "evolution";
   const series: Series[] = evolution
@@ -39,6 +53,7 @@ function chartData(replay: Replay, source: Source): { series: Series[]; table: T
     : showcase.trainingError.map((e) => e.toFixed(4));
   return {
     series,
+    numbers: extra.map((_, i) => i),
     table: {
       head: [
         evolution ? "Generation" : "Round",
@@ -50,14 +65,15 @@ function chartData(replay: Replay, source: Source): { series: Series[]; table: T
   };
 }
 
-type Props = { replay: Replay; source: Source; gen: number; dispatch: Dispatch<Action> };
+type Props = { replay: Replay; selection: Selection; dispatch: Dispatch<Action> };
 
-export const ScoreChart = memo(function ScoreChart({ replay, source, gen, dispatch }: Props) {
+export const ScoreChart = memo(function ScoreChart({ replay, selection, dispatch }: Props) {
   const [box, width] = useWidth<HTMLDivElement>();
   const [hovered, setHovered] = useState<number | null>(null);
-  const evolution = source === "evolution";
+  const { source, gen } = selection;
+  const evolution = evolves(source);
   const unit = evolution ? "Generation" : "Round";
-  const { series, table } = chartData(replay, source);
+  const { series, numbers, table } = chartData(replay, selection);
   const count = series[0].values.length;
   const low = Math.min(0, ...series.flatMap((s) => s.values));
   const x = (i: number) => LEFT + ((width - RIGHT - LEFT) * i) / Math.max(count - 1, 1);
@@ -76,9 +92,12 @@ export const ScoreChart = memo(function ScoreChart({ replay, source, gen, dispat
     <section>
       <Title>{evolution ? "Score of every generation" : "Score after every round of training"}</Title>
       <Note>
-        100 would be a perfect lap: the whole distance, always in the centre, without any steering
-        movement.{" "}
-        {evolution
+        {source === "parking"
+          ? "100 would be a car that stands perfectly in its space at once."
+          : "100 would be a perfect lap: the whole distance, always in the centre, without any steering movement."}{" "}
+        {source === "parking"
+          ? "Every generation parks in new lots. At first the cars start close to the space, and the lots get harder as the cars get better. These are the scores of the evolution itself. The lots on this page are always the same and have the full difficulty."
+          : evolution
           ? "Every generation drives on new tracks, so the lines go up and down a little."
           : "Round 0 is the untrained network."}{" "}
         Click the chart to open a {unit.toLowerCase()}.
@@ -119,7 +138,7 @@ export const ScoreChart = memo(function ScoreChart({ replay, source, gen, dispat
                 .filter((i) => i % every === 0)
                 .map((i) => (
                   <text key={i} x={x(i)} y={BOTTOM + 20} textAnchor="middle">
-                    {i}
+                    {numbers[i]}
                   </text>
                 ))}
               <text x={width - RIGHT} y={HEIGHT - 4} textAnchor="end">
@@ -157,7 +176,7 @@ export const ScoreChart = memo(function ScoreChart({ replay, source, gen, dispat
             className="pointer-events-none absolute top-0 rounded bg-ink px-2.5 py-1.5 text-sm text-page"
             style={x(marked) < width / 2 ? { left: x(marked) + 10 } : { right: width - x(marked) + 10 }}
           >
-            {unit} {marked}
+            {unit} {numbers[marked]}
             {series.map((s) => (
               <div key={s.name}>
                 {s.name}: {s.values[marked].toFixed(0)}

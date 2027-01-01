@@ -1,5 +1,5 @@
 import type { Replay } from "./replay.ts";
-import { fillPieces, trackShape, type Point } from "./track.ts";
+import { fillPieces, type Point } from "./track.ts";
 import { OBSTACLE_COLOUR } from "./obstacles.ts";
 import type { Drive, ObstacleDrive } from "./types.ts";
 
@@ -41,7 +41,7 @@ export function drawCamera(
   g.fillRect(0, horizon, width, height - horizon);
 
   const visible: Point[][] = [];
-  for (const piece of trackShape(replay.meta.tracks[drive.track], replay.meta.road).pieces) {
+  for (const piece of replay.shape(drive.track).pieces) {
     const corners = piece.map((p) => toCamera(p));
     if (corners.every((p) => p[2] <= NEAR_M)) continue;
     const clipped: number[][] = [];

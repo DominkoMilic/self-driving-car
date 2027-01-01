@@ -102,7 +102,7 @@ test("the bands are drawn at the distance of their level", () => {
 test("the setups are shown with their own drives and obstacles", () => {
   let state = reducer(initialState(replay), { type: "select", change: { source: "obstacles" } });
   assert.equal(state.selection.view, "one");
-  assert.equal(entryName(replay, "obstacles", 0), "Ring of 12 sensors");
+  assert.equal(entryName(replay, { source: "obstacles", way: 0 }, 0), "Ring of 12 sensors");
   assert.equal(buildScene(replay, state.selection).items[0].drive, obstacleMeta.setups[0].drives[0]);
   state = reducer(state, { type: "select", change: { view: "best" } });
   assert.equal(buildScene(replay, state.selection).items.length, 3);

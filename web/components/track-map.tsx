@@ -31,7 +31,7 @@ export function TrackMap({ replay, scene, time, layers, onCar }: Props) {
     if (element.width !== size) element.width = element.height = size;
     const draw = (clock: number) =>
       drawMap(element.getContext("2d")!, replay, scene, time, size / width, layers, clock);
-    const blinks = layers.levels && scene.items.some(({ drive }) => replay.setupOf(drive));
+    const blinks = layers.levels && scene.levels;
     if (!blinks || matchMedia("(prefers-reduced-motion: reduce)").matches) return draw(0);
     draw(performance.now() / 1000);
     const timer = setInterval(() => draw(performance.now() / 1000), BLINK_CHECK_MS);

@@ -1,5 +1,5 @@
 import type { Dispatch } from "react";
-import { expertDrives, type Action, type PlayerState } from "@/lib/player.ts";
+import { choicesOf, type Action, type PlayerState } from "@/lib/player.ts";
 import { Button, Checkbox, Select } from "./ui";
 
 const SPEEDS = [0.5, 1, 2, 4, 8];
@@ -8,6 +8,7 @@ type Props = { state: PlayerState; duration: number; unit: string; dispatch: Dis
 
 export function Transport({ state, duration, unit, dispatch }: Props) {
   const { replay, selection, time, playing, speed, auto } = state;
+  const parking = selection.source === "parking";
   return (
     <div className="mt-1.5 flex flex-wrap items-center gap-x-3.5 gap-y-2.5 border-t border-line pt-2.5">
       <Button id="play" strong className="min-w-22" onClick={() => dispatch({ type: "play", playing: !playing })}>
@@ -30,13 +31,13 @@ export function Transport({ state, duration, unit, dispatch }: Props) {
       <span className="min-w-13 tabular-nums">{time.toFixed(1)} s</span>
       <Select
         id="track"
-        label="Track"
+        label={parking ? "Lot" : "Track"}
         value={selection.track}
         onChange={(e) => dispatch({ type: "select", change: { track: Number(e.target.value) } })}
       >
-        {expertDrives(replay, selection).map((drive, i) => (
+        {choicesOf(replay, selection).map((drive, i) => (
           <option key={i} value={i}>
-            {i + 1} ({drive.direction === 1 ? "anticlockwise" : "clockwise"})
+            {i + 1} ({replay.lotOf(drive.track)?.kind ?? (drive.direction === 1 ? "anticlockwise" : "clockwise")})
           </option>
         ))}
       </Select>
@@ -52,11 +53,13 @@ export function Transport({ state, duration, unit, dispatch }: Props) {
           </option>
         ))}
       </Select>
-      <Checkbox
-        label="Automatic driver"
-        checked={selection.ghost}
-        onChange={(ghost) => dispatch({ type: "select", change: { ghost } })}
-      />
+      {!parking && (
+        <Checkbox
+          label="Automatic driver"
+          checked={selection.ghost}
+          onChange={(ghost) => dispatch({ type: "select", change: { ghost } })}
+        />
+      )}
       {selection.view !== "best" && (
         <Checkbox
           label={`Go to next ${unit.toLowerCase()} by itself`}
