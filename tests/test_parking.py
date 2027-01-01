@@ -1,0 +1,201 @@
+import math
+
+import numpy as np
+import pytest
+
+from car.config import (
+    CONFIG_DIR,
+    CarConfig,
+    DistanceRingConfig,
+    ParkingConfig,
+    load_config,
+)
+from car.interfaces import Command
+from car.surround import free_space_m, ring_zones, slice_rad
+from sim.parking import (
+    CAR_HALF_LENGTH_M,
+    CAR_HALF_WIDTH_M,
+    SEEN_M,
+    WAYS,
+    Lot,
+    ParkingBatch,
+    corners_of,
+    generate_lot,
+)
+from sim.physics import CarState, step
+
+CAR = load_config(CarConfig, CONFIG_DIR / "car.yaml")
+RING = load_config(DistanceRingConfig, CONFIG_DIR / "distance_ring.yaml")
+CONFIG = load_config(ParkingConfig, CONFIG_DIR / "parking.yaml")
+
+
+def batch(lots: list[Lot]) -> ParkingBatch:
+    return ParkingBatch(lots, CAR, RING, CONFIG)
+
+
+def lots(way: str, count: int = 30, difficulty: float = 1.0) -> list[Lot]:
+    return [generate_lot(seed, way, CONFIG, difficulty) for seed in range(count)]
+
+
+def outline(box: np.ndarray, points: int = 400) -> np.ndarray:
+    """Points all around a parked car."""
+    corners = corners_of(box)
+    parts = np.linspace(0, 1, points)[:, None]
+    return np.concatenate(
+        [a + parts * (b - a) for a, b in zip(corners, np.roll(corners, -1, 0), strict=True)]
+    )
+
+
+@pytest.mark.parametrize("way", WAYS)
+def test_same_seed_gives_the_same_lot_and_others_differ(way: str) -> None:
+    assert generate_lot(3, way, CONFIG) == generate_lot(3, way, CONFIG)
+    assert generate_lot(3, way, CONFIG) != generate_lot(4, way, CONFIG)
+
+
+@pytest.mark.parametrize("difficulty", [0.0, 1.0])
+@pytest.mark.parametrize("way", WAYS)
+def test_every_lot_is_fair(way: str, difficulty: float) -> None:
+    """Nothing stands in the wanted space, at the start or in another parked car."""
+    some = lots(way, 200, difficulty)
+    at_start = batch(some)
+    nothing = np.zeros(len(some))
+    at_start.advance(nothing, nothing, nothing == 0)
+    assert not at_start.hit.any()
+    at_goal = batch(some)
+    at_goal.x, at_goal.y, at_goal.heading = np.array([lot.goal for lot in some]).T.copy()
+    assert at_goal.in_space().all()
+    for _ in range(10):
+        at_goal.advance(nothing, nothing, nothing == 0)
+    assert at_goal.parked.all()
+    for lot in some:
+        for i, a in enumerate(lot.parked):
+            for b in lot.parked[i + 1 :]:
+                apart = math.hypot(a.x_m - b.x_m, a.y_m - b.y_m)
+                assert apart > 2 * CAR_HALF_WIDTH_M
+
+
+def test_all_kinds_and_sides_occur() -> None:
+    some = lots("forwards", 60)
+    assert {lot.kind for lot in some} == {"right angle", "slanted"}
+    assert {lot.side for lot in some} == {1, -1}
+    assert {lot.kind for lot in lots("sideways")} == {"beside"}
+
+
+def test_the_car_never_has_to_turn_more_than_a_right_angle() -> None:
+    for way in WAYS:
+        for lot in lots(way, 60):
+            turn = math.remainder(lot.goal[2], 2 * math.pi)
+            assert abs(turn) <= math.pi / 2 + 1e-9
+
+
+def test_the_batch_moves_like_the_physics_of_the_track() -> None:
+    some = lots("backwards", 20)
+    cars = batch(some)
+    cars._parked[:] = 1e3  # nothing to hit
+    states = [CarState(*lot.start) for lot in some]
+    rng = np.random.default_rng(0)
+    for _ in range(40):
+        steering, speed = rng.uniform(-1.2, 1.2, 20), rng.uniform(-0.8, 1.4, 20)
+        cars.advance(steering, speed, np.ones(20, dtype=bool))
+        for i in range(20):
+            for _ in range(5):
+                states[i] = step(states[i], Command(steering[i], speed[i]), CAR)
+    np.testing.assert_allclose(cars.x, [s.x_m for s in states], atol=1e-9)
+    np.testing.assert_allclose(cars.y, [s.y_m for s in states], atol=1e-9)
+    np.testing.assert_allclose(cars.heading, [s.heading_rad for s in states], atol=1e-9)
+    np.testing.assert_allclose(cars.speed, [s.speed_mps for s in states], atol=1e-9)
+
+
+def scattered(way: str, count: int = 24) -> tuple[list[Lot], ParkingBatch]:
+    """Cars at random places in and around the lane."""
+    some = lots(way, count)
+    cars = batch(some)
+    rng = np.random.default_rng(1)
+    cars.x = rng.uniform(-1, 1, count)
+    cars.y = rng.uniform(-0.7, 0.7, count)
+    cars.heading = rng.uniform(-4, 4, count)
+    return some, cars
+
+
+@pytest.mark.parametrize("way", WAYS)
+def test_contact_is_found_exactly(way: str) -> None:
+    some, cars = scattered(way, 200)
+    still = np.zeros(200)
+    cars.advance(still, still, still == 0)
+    for i in range(len(some)):
+        cos, sin = math.cos(cars.heading[i]), math.sin(cars.heading[i])
+        own = np.array([cars.x[i] + 0.085 * cos, cars.y[i] + 0.085 * sin, cars.heading[i]])
+        touching = False
+        for box in some[i].parked:
+            other = np.array([box.x_m, box.y_m, box.heading_rad])
+            touching |= contains(own, outline(other)) or contains(other, outline(own))
+        assert touching == cars.hit[i]
+    assert 20 < cars.hit.sum() < 180
+
+
+def contains(box: np.ndarray, points: np.ndarray) -> bool:
+    dx, dy = points[:, 0] - box[0], points[:, 1] - box[1]
+    along = np.abs(dx * math.cos(box[2]) + dy * math.sin(box[2]))
+    across = np.abs(-dx * math.sin(box[2]) + dy * math.cos(box[2]))
+    return bool(np.any((along <= CAR_HALF_LENGTH_M) & (across <= CAR_HALF_WIDTH_M)))
+
+
+@pytest.mark.parametrize("way", WAYS)
+def test_sensors_measure_the_parked_cars(way: str) -> None:
+    """Compared with many points around every parked car, one zone and one car at a time."""
+    some, cars = scattered(way)
+    still = np.zeros(len(some))
+    cars.advance(still, still, still == 0)  # finds the cars that stand in another one
+    assert (~cars.hit).sum() > 8
+    readings, spaces = cars.readings(), cars.free_space_m()
+    half = slice_rad(RING) / 2
+    for i, lot in enumerate(some):
+        if cars.hit[i]:
+            continue
+        points = np.concatenate(
+            [outline(np.array([b.x_m, b.y_m, b.heading_rad]), 4000) for b in lot.parked]
+        )
+        dx, dy = points[:, 0] - cars.x[i], points[:, 1] - cars.y[i]
+        cos, sin = math.cos(cars.heading[i]), math.sin(cars.heading[i])
+        forward, left = dx * cos + dy * sin, -dx * sin + dy * cos
+        for k, zone in enumerate(ring_zones(RING)):
+            x, y = forward - zone.forward_m, left - zone.left_m
+            turn = np.remainder(np.arctan2(y, x) - zone.angle_rad + np.pi, 2 * np.pi) - np.pi
+            distance = np.hypot(x, y)
+            wide = distance[np.abs(turn) <= half + 0.01].min(initial=SEEN_M)
+            narrow = distance[np.abs(turn) <= half - 0.01].min(initial=SEEN_M)
+            assert wide - 0.002 <= readings[i, k] <= narrow + 0.002
+        full = [float(r) if r < SEEN_M else RING.max_range_m for r in readings[i]]
+        expected = np.minimum(np.array(free_space_m(full, RING), dtype=float), SEEN_M)
+        np.testing.assert_allclose(spaces[i], expected, atol=1e-5)
+
+
+def test_a_car_that_hit_something_stays_there() -> None:
+    lot = generate_lot(0, "forwards", CONFIG)
+    cars = batch([lot])
+    full = np.ones(1)
+    for _ in range(200):
+        cars.advance(full * lot.side, full, full == 1)
+    assert cars.hit[0]
+    place = cars.x[0], cars.y[0]
+    cars.advance(-full, -full, full == 1)
+    assert (cars.x[0], cars.y[0]) == place
+    assert not cars.parked[0]
+
+
+def test_parked_needs_the_right_direction_and_standing_still() -> None:
+    lot = generate_lot(0, "forwards", CONFIG)
+    cars = batch([lot])
+    x, y, heading = lot.goal
+    for turn, good in ((0.0, True), (math.radians(8), True), (math.radians(12), False)):
+        cars.x[:], cars.y[:], cars.heading[:] = x, y, heading + turn
+        roomy = cars._space.copy()
+        cars._space[:, 2:] = 1.0  # only the direction counts here
+        assert cars.in_space()[0] == good
+        cars._space = roomy
+    backwards = batch([lot])
+    middle = 2 * 0.085
+    backwards.x[:] = x + middle * math.cos(heading)
+    backwards.y[:] = y + middle * math.sin(heading)
+    backwards.heading[:] = heading + math.pi
+    assert not backwards.in_space()[0]
