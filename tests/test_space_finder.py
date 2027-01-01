@@ -97,3 +97,13 @@ def test_a_place_that_the_car_looked_through_is_not_a_parked_car() -> None:
                 assert not empty[i, 4 + space]
                 checked += 1
     assert checked > 30
+
+
+def test_the_car_knows_how_many_parked_cars_it_has_measured() -> None:
+    lots, _, finder, _ = drive_past("sideways")
+    beside = np.array([sum(box.y_m * lot.side > 0 for box in lot.parked) for lot in lots])
+    measured = finder.measured()
+    assert np.all(measured <= beside)
+    assert np.corrcoef(measured, beside)[0, 1] > 0.3
+    nothing_seen = SpaceFinder(told_spaces(lots, random_errors([0] * 60, ERRORS)), FINDER, RING)
+    assert np.all(nothing_seen.measured() == 0)

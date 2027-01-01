@@ -58,7 +58,7 @@ Place = tuple[float, float, float]  # forward, left and turn, seen from the car
 
 @dataclass(frozen=True)
 class ParkingRun:
-    end: str  # "parked", "hit", "stuck", "outside", "left" or "time limit"
+    end: str  # "parked", "hit", "stuck", "outside", "left", "refused" or "time limit"
     time_s: float
     first_goal: Place
     last_goal: Place
@@ -155,6 +155,7 @@ def park_all(
     guard: ParkingGuardConfig | None = None,
     finder: SpaceFinderConfig | None = None,
     tries: int = 1,
+    refuse: bool = False,
 ) -> list[ParkingRun]:
     """Row i of the weights drives in lot i, until it has parked, hits something or runs late.
 
@@ -167,6 +168,9 @@ def park_all(
 
     With more `tries`, a car that is stuck or late drives back and tries again. The time limit holds
     for every try.
+
+    With `refuse`, a car that parks sideways does not reverse into a space that it could not measure
+    well, see `SpaceFinder.measured`. It decides once. The other ways do not need this.
     """
     car = car or load_config(CarConfig, CONFIG_DIR / "car.yaml")
     ring = ring or load_config(DistanceRingConfig, CONFIG_DIR / "distance_ring.yaml")
@@ -202,6 +206,8 @@ def park_all(
     limit = round(config.time_limit_s * car.control_rate_hz)
     again = SecondTry(count, limit)
     tried = np.ones(count, dtype=int)
+    asks = refuse and finding is not None
+    decided = np.array([not asks or lot.way != "sideways" for lot in lots])
     began = np.zeros(count, dtype=int)  # the step in which the last try, or the way back, began
     for step in range(limit * (2 * tries - 1)):
         if not moving.any():
@@ -239,6 +245,11 @@ def park_all(
         ):
             log[name].append(value.copy())
         steps += moving
+        if not decided.all():
+            entering = (speed < 0) & ~decided
+            refused = entering & moving & (finding.measured() < finder.least_cars)
+            ends[refused] = "refused"
+            moving, decided = moving & ~refused, decided | entering
         sent = [(steering, speed), *sent[:-1]]
         late_steering, late_speed = np.array(sent)[delay, :, everyone].T
         x, y, heading = world.x, world.y, world.heading

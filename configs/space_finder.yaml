@@ -15,3 +15,5 @@ neighbour_m: 0.0095       # parked cars do not stand exactly in the middle of th
 slanted_m: 0.020          # and the corners of slanted cars are harder to measure
 # The car does not know the place exactly, so it is only content with this much room to every line:
 spare_m: 0.01
+# A space beside the lane is refused if fewer parked cars than this were measured before reversing:
+least_cars: 2

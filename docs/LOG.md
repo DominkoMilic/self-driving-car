@@ -924,3 +924,26 @@ The car was chosen in lots 11,000-11,599. In the same 1,000 new lots as above (s
 979 of them parked at the first try. The fine-tuned car also ran out of time in 1 lots. So the failures fell from 74 to 14. The rule allows 10 of 1,000, so it is not reached
 yet. The curve hardly rose during the run, because the lots were chosen to be hard. Only the test shows the progress.
 Forwards and backwards now get the same practice.
+
+### Sideways: when the car is not sure where the space is
+
+The 1,000 lots above were a little lucky. In 3,000 lots (seeds 32,000-34,999) the same car parks in 2,933, which is 97.8%,
+and touches nothing. In 1,000 of them (34,000-34,999) nearly all failures have one cause: the car drives well, but is
+2 to 3 cm wrong about how deep the space is. It depends on how many parked cars it could measure before reversing:
+
+| Parked cars measured | Lots | Not parked |
+|---|---|---|
+| 0 | 65 | 21.5% |
+| 1 | 383 | 7.0% |
+| 2 or more | 2,552 | 1.0% |
+
+So now a car that parks sideways refuses a space if it measured fewer than two parked cars before reversing
+(`least_cars` in `configs/space_finder.yaml`, used with `--refuse`). In the same 3,000 lots:
+
+| Refused | Accepted | Parked | Stopped, not parked | Touched a car |
+|---|---|---|---|---|
+| 479 (16.0%) | 2,521 | 2,496 (99.0% of the accepted) | 25 | 0 |
+
+This is just at the limit of 1 in 100, and the limit of two cars was chosen in these same lots. So the final test needs
+new lots, and the car needs to get a little better first. The other ways do not refuse: forwards would have
+refused 51.5% and still parked in only 98.8%, and backwards does not need it.

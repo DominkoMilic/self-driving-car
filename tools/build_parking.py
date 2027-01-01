@@ -43,6 +43,7 @@ ENDS = {
     "time limit": "not parked",
     "left": "left the lot",
     "outside": "not parked",
+    "refused": "not parked",
 }
 
 

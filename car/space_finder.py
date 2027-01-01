@@ -209,8 +209,7 @@ class SpaceFinder:
         sure, neighbour_sure = c.told_m**-2, c.neighbour_m**-2
 
         # Depth and turn: a straight line through the ends of all parked cars that were seen
-        seen = self._depths[..., 0] >= c.free_looks
-        seen &= ~self._empty()
+        seen = self._seen()
         depth = np.where(seen, self._depths[..., 1] / np.maximum(self._depths[..., 0], 1), 0.0)
         place = np.arange(-SPACES, SPACES + 1) * told.pitch_m[:, None] + self._corner[:, None]
         w = seen * neighbour_sure
@@ -236,6 +235,14 @@ class SpaceFinder:
         cos, sin = np.cos(told.lane_rad), np.sin(told.lane_rad)
         deep, turn = deep * told.side, turn * told.side
         return np.stack([along * cos - deep * sin, along * sin + deep * cos, turn], axis=1)
+
+    def _seen(self) -> np.ndarray:
+        """In which spaces of the row a parked car was measured."""
+        return (self._depths[..., 0] >= self._config.free_looks) & ~self._empty()
+
+    def measured(self) -> np.ndarray:
+        """How many parked cars the depth comes from. With few, the space may be somewhere else."""
+        return self._seen().sum(axis=1)
 
     def _on_the_line(self, deep: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
         """Where a parked car begins and ends on the line, seen from the middle of its space.

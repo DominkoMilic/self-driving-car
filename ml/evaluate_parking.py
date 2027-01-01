@@ -103,6 +103,7 @@ def test_new_lots(
         "ends": dict(ends),
         "parked": ends["parked"],
         "touched": ends["hit"],
+        "refused": ends["refused"],
         "parked_at_first_try": sum(r.end == "parked" and r.tries == 1 for r in runs),
         "mean_time_s": round(float(np.mean([r.time_s for r in runs])), 1),
         "failed": [
@@ -121,6 +122,7 @@ def main() -> None:
     parser.add_argument("--final-test", metavar="REASON", help="use the final lots")
     parser.add_argument("--errors", action="store_true", help="with the errors of a real car")
     parser.add_argument("--new-lots", type=int, nargs=2, metavar=("FIRST", "COUNT"))
+    parser.add_argument("--refuse", action="store_true", help="unsure spaces, with --new-lots")
     parser.add_argument("--tries", type=int, default=1, help="only with --new-lots")
     args = parser.parse_args()
     info = json.loads((args.run / "config.json").read_text(encoding="utf-8"))
@@ -138,10 +140,11 @@ def main() -> None:
             chosen = choose(args.run, way, hidden, pool, setting)
             np.savez_compressed(chosen_file, weights=chosen)
         if args.new_lots:
-            car = Setting(args.errors, guard=True, finder=args.errors, tries=args.tries)
+            car = Setting(args.errors, True, args.errors, args.tries, args.refuse)
             report = test_new_lots(chosen, *args.new_lots, way, hidden, pool, car)
             print({k: v for k, v in report.items() if k != "failed"})
-            path = args.run / f"lots-{args.new_lots[0]}-{args.new_lots[1]}{name}.json"
+            refusing = "-refuse" if args.refuse else ""
+            path = args.run / f"lots-{args.new_lots[0]}-{args.new_lots[1]}{name}{refusing}.json"
             path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
             return
         if args.final_test:

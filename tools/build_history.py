@@ -193,18 +193,24 @@ def lot_tests(run_dir: Path) -> list[dict[str, Any]]:
         data = read_json(path)
         setting = data["setting"]
         errors = ", with the errors of a real car" if setting["errors"] else ""
+        refuse = ", may refuse a space" if setting.get("refuse") else ""
         judge = "itself" if setting["finder"] else "the simulator"
         tests.append(
             {
-                "id": f"lots {data['first_lot']} {data['lots']} {setting['errors']}",
-                "title": f"{data['lots']:,} new lots{errors}",
+                "id": f"lots {data['first_lot']} {data['lots']} {setting['errors']}{refuse}",
+                "title": f"{data['lots']:,} new lots{errors}{refuse}",
                 "good": data["parked"],
-                "total": data["lots"],
+                "total": data["lots"] - data.get("refused", 0),
                 "word": "parked",
                 "facts": [
                     ["Touched a parked car", data["touched"]],
                     ["Parked at the first try", data["parked_at_first_try"]],
                     ["Tries allowed", setting["tries"]],
+                    *(
+                        [["Refused before parking", data["refused"]]]
+                        if setting.get("refuse")
+                        else []
+                    ),
                     ["Told that it has parked by", judge],
                 ],
             }
