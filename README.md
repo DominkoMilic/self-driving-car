@@ -3,8 +3,9 @@
 A small RC car that learns to follow a taped track with one camera and a neural network.
 The software is built and tested in its own simulator before any hardware is bought.
 
-**Status:** in the simulator, a neural network drives by camera alone. It finished 2 laps on 20 of
-20 tracks that it had not seen before, in both directions.
+**Status:** in the simulator, a neural network drives by camera alone. With other
+colours, light, camera position and delay in every run, it finished 2 laps on 19 of 20 tracks that
+it had not seen before, in both directions.
 See [PLAN.md](PLAN.md) for the plan and [docs/LOG.md](docs/LOG.md) for progress.
 
 ## Setup
@@ -52,8 +53,14 @@ the settings and a chart in `runs/train-<time>/`. `--resume` continues an interr
 uv run python -m ml.evaluate runs/train-<time>/best.pt
 ```
 
-The network drives 20 unseen tracks. The results, the paths and a video are saved in
+The network drives 20 unseen tracks. `--randomize` gives every run other conditions. The results, the paths and a video are saved in
 `runs/eval-<time>/`.
+
+## Make it robust
+
+`--randomize` also works for `tools.generate`. Train on that data to get a network that copes with
+other floors, light, camera positions and delays. The exact commands for the finished network, and
+what each step contributed, are in the M8 section of [docs/LOG.md](docs/LOG.md).
 
 ## Evolution
 

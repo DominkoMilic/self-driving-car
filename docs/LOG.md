@@ -411,3 +411,81 @@ and going back to a view with 3 tracks. Fixed, and covered by a test in `web/lib
 **Limits:** the deployment itself was not tested, because it needs the owner's Vercel account.
 Every rebuild of the drives adds about 5 MB to the git history, so rebuild only for runs worth
 showing.
+
+## M8. Robustness (2027-01-01)
+
+**Built:** other conditions in every run (`configs/randomize.yaml`, `sim/randomize.py`), DAgger
+(`tools.generate --driver`, `ml.train --extra`), three network sizes (`ml.train --width`), data
+without recovery (`tools.generate --no-recovery`) and larger driving tests (`ml.evaluate --tracks`).
+
+**Acceptance: passed.** The finished model is PilotNet with half the width (`runs/m8-small`). It
+was chosen on the validation tracks and then drove the final test tracks once.
+
+| Final test, randomised | Target | Result |
+|---|---|---|
+| Tracks finished (2 laps, both directions) | at least 18 of 20 | **19 of 20** |
+| Runs finished | | 39 of 40 |
+| Centre error, mean / largest | | 0.020 m / 0.233 m |
+
+**The failure:** track 20006, counter-clockwise, left the road after 3.2 m. In that run the floor is
+light and the contrast low, so the lines are hardly brighter than the floor. The image is also
+blurred (1.4 px), the edge of a shadow lies along the road, and commands arrive 0.125 s late. It is
+one run, so which of these caused it is not known.
+
+**Ablation** (100 validation tracks, 2 laps, both directions, randomised conditions, PilotNet with
+252,219 weights)
+
+| Training data | Randomised | Recovery | DAgger | Frames | Tracks | Runs | Mean error |
+|---|---|---|---|---|---|---|---|
+| `m8-plain-perfect` | no | no | no | 20,000 | 9 | 53 of 200 | 0.043 m |
+| M6 network | no | yes | no | 20,000 | 17 | 87 of 200 | 0.066 m |
+| `m8-random-perfect` | yes | no | no | 20,000 | 93 | 192 of 200 | 0.020 m |
+| `m8-round0` | yes | yes | no | 20,000 | 98 | 198 of 200 | 0.021 m |
+| `m8-round1` | yes | yes | 1 round | 30,000 | 99 | 199 of 200 | 0.020 m |
+| `m8-round2` | yes | yes | 2 rounds | 40,000 | 99 | 199 of 200 | 0.020 m |
+| `m8-more-expert` | yes | yes | no | 40,000 | 100 | 200 of 200 | 0.020 m |
+| Automatic driver (knows the position) | | | | | 100 | 200 of 200 | 0.020 m |
+
+- Randomisation made by far the largest difference.
+- Recovery helped a little: 93 to 98 tracks.
+- **DAgger showed no benefit here.** 20,000 more frames from the automatic driver did as well as
+  20,000 DAgger frames. The first network almost never left the road, so it had few mistakes to
+  learn from. Differences of 1 or 2 tracks out of 100 are too small to rank the networks.
+
+**Size** (trained on the same 40,000 frames as `m8-round2`)
+
+| Network | Weights | Tracks | Mean / largest error | Time per image |
+|---|---|---|---|---|
+| Small (`--width 0.5`) | 63,607 | 100 of 100 | 0.019 m / 0.082 m | 0.9 ms |
+| PilotNet | 252,219 | 99 of 100 | 0.020 m / 0.232 m | 1.4 ms |
+| Large (`--width 2`) | 1,004,461 | 100 of 100 | 0.020 m / 0.094 m | 3.3 ms |
+
+Time is for preparing and evaluating one image on one core of the cloud machine, the median of three
+measurements. All three drive equally well, so the smallest was chosen.
+
+**Limits**
+- Every network was trained once, with one random seed. Another seed can change a few tracks.
+- The plan gives ranges for camera height, pitch, field of view and delay. The others are
+  assumptions, marked in `configs/randomize.yaml`.
+- This is robustness inside the simulator. It does not prove that the network drives a real car.
+
+**What failed and why**
+- The M6 network, which finished 20 of 20 tracks in perfect conditions, finished 5 of the same 20
+  with randomised conditions. It had only learned one floor, one light and one camera position.
+- The evolved network finished 0 of 20. It was not trained again.
+
+**To repeat the finished model:**
+
+```bash
+R=data/random
+uv run python -m tools.generate --split train --frames 20000 --randomize --output $R/train
+uv run python -m tools.generate --split val --frames 4000 --randomize --output $R/val
+uv run python -m ml.train --data $R --run-dir runs/m8-round0
+uv run python -m tools.generate --split train --frames 10000 --randomize \
+  --driver runs/m8-round0/best.pt --skip-tracks 1000 --output data/dagger1
+uv run python -m ml.train --data $R --extra data/dagger1 --run-dir runs/m8-round1
+uv run python -m tools.generate --split train --frames 10000 --randomize \
+  --driver runs/m8-round1/best.pt --skip-tracks 2000 --output data/dagger2
+uv run python -m ml.train --data $R --extra data/dagger1 data/dagger2 --width 0.5 \
+  --run-dir runs/m8-small
+```
