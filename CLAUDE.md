@@ -2,7 +2,7 @@
 
 The full brief is `PLAN.md`. Read it before writing code. Its section 2 rules always apply.
 
-**Current milestone:** M8 (make it robust). M7B (replay web page) is approved by the owner.
+**Current milestone:** M9 (safety and export), then a 3D view for the web page. M8 is done.
 Still open from M6: training on `mps`, on the owner's Mac.
 
 ## Commands
