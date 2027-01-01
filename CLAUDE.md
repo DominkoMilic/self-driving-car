@@ -28,6 +28,7 @@ uv run python -m tools.lot_sheet                                # parking lots, 
 uv run python -m ml.evolve_parking --way forwards               # writes runs/park-forwards-<time>/
 uv run python -m ml.evolve_parking --way forwards --resume RUN  # continue a run that was stopped
 uv run python -m ml.evaluate_parking runs/park-forwards-<time>/ # parking test
+                                                                # both: --errors for the errors of a real car
 uv run python -m tools.build_parking runs/park-forwards-<time>/ # parking drives for the page
 
 cd web && npm ci         # replay page: install

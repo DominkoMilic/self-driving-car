@@ -764,3 +764,22 @@ The attempts were not repeated one by one with other seeds, so the share of each
 Cars that park forwards have one network and are unchanged: 50 of 50 validation lots after all changes.
 
 **Limits:** the same as for forwards. The forwards evolution was not repeated with the new settings.
+
+## M9C Parking with the errors of a real car (2027-01-01)
+
+Until now, a parking car knew its place exactly and its sensors were perfect. `--errors` adds what
+`configs/parking_errors.yaml` lists, different in every lot: the space is up to 3 cm and 3 degrees from
+where the car thinks it is, 1 cm sensor noise, up to 0.15 s delay, slower or faster steering, wheels up
+to 2 degrees off, and up to 15% wrong speed. **These sizes are assumed, nothing was measured.** Delay,
+steering and wheel angle have the ranges of M8.
+
+| 50 validation lots, parked | Without errors | With errors |
+|---|---|---|
+| Forwards, evolved without errors | 50 | **4** |
+| Forwards, evolved with errors | 50 | **48** |
+| Backwards, evolved without errors | 50 | 25 |
+
+No forwards car touched anything. The evolution with errors had 300 generations of 240 cars with 8
+drives each, and the errors grew with the difficulty of the lots. The final lots were not used for this.
+
+Backwards and sideways still have to be evolved with errors.
