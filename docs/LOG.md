@@ -893,3 +893,19 @@ The page now has two new parts: **Project history**, a timeline with one page fo
   test was the same. Runs count points differently, for example since the fine-tuning.
 - To make the parking runs comparable, `ml.evaluate_parking --new-lots` tests each of them with the same
   errors, guard, space finder, lots and number of tries, even if the run evolved without them.
+
+All finished parking runs in that test (1,000 lots, seeds 32,000-32,999, up to three tries). None touched a car:
+
+| Run | Parked |
+|---|---|
+| Forwards, evolved in the perfect world | 157 |
+| Backwards, evolved in the perfect world | 597 |
+| Sideways, evolved in the perfect world | 244 |
+| Forwards with real-car errors | 981 |
+| Forwards with the guard | 983 |
+| Backwards with real-car errors | 995 |
+| Sideways with guard and space finder | 910 |
+| Sideways, fine-tuned | 926 |
+
+So practising with the errors matters most. For forwards, practising with the guard made no clear difference
+(981 and 983). For sideways, 926 is the number to beat: the 965 above was measured without the spare room.

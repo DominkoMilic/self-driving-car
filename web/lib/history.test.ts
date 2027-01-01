@@ -5,6 +5,10 @@ import { gunzipSync } from "node:zlib";
 import { chosenRuns, compare, mainTest, MOST_COMPARED, resultText, type History } from "./history.ts";
 import { buildScene, parkingState, reducer } from "./player.ts";
 import { CAMERA, parkingReplay } from "./replay.ts";
+import type { ParkingMeta } from "./types.ts";
+
+/** In m/s: the fastest command, and a real car can drive 15% faster than told. */
+const TOP_SPEED = 0.4 * 1.15;
 
 const history: History = JSON.parse(readFileSync("content/history.json", "utf8"));
 const run = (id: string) => history.runs.find((r) => r.id === id)!;
@@ -50,19 +54,21 @@ test("the recorded generations of a run can be played", () => {
   assert.ok(recorded.length > 0);
   for (const { id } of recorded) {
     assert.ok(existsSync(`public/history/${id}.bin`), id);
-    const meta = JSON.parse(readFileSync(`public/history/${id}.json`, "utf8"));
+    const meta: ParkingMeta = JSON.parse(readFileSync(`public/history/${id}.json`, "utf8"));
     const replay = parkingReplay({ meta, bytes: new Uint8Array(gunzipSync(readFileSync(`public/history/${id}.bin`))) });
+    for (const drive of meta.generations.flatMap((g) => g.cars).flatMap((car) => car.drives)) {
+      const { x, y } = replay.pose(drive, replay.duration(drive));
+      const [goalX, goalY] = replay.lotOf(drive.track)!.goal;
+      const off = Math.abs(Math.hypot(x - goalX, y - goalY) - drive.distance);
+      // A parked car stands still. Any other can still drive one step after its last recorded place
+      const step = drive.end === "parked" ? 0 : TOP_SPEED * meta.period;
+      assert.ok(off < 0.002 + step, `${id} ${drive.end}: ${off}`);
+    }
     let state = parkingState(replay);
     assert.equal(state.selection.source, "parking");
     state = reducer(state, { type: "go", gen: meta.numbers.length - 1 });
     const scene = buildScene(replay, state.selection);
     assert.ok(scene.items.length > 1 && scene.duration > 1, id);
-    for (const { drive } of scene.items) {
-      const { x, y } = replay.pose(drive, replay.duration(drive));
-      const [goalX, goalY] = replay.lotOf(drive.track)!.goal;
-      const off = Math.hypot(x - goalX, y - goalY);
-      assert.ok(Math.abs(off - drive.distance) < 0.002, `${id}: ${off} ${drive.distance}`);
-    }
   }
 });
 

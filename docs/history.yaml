@@ -159,7 +159,7 @@ runs:
     run: park-backwards-errors-20270101-120008
     title: Backwards with real-car errors
     goal: Learn to park backwards with errors like those of a real car.
-    result: Stopped early to build the guard first. It turned out to park very reliably with the guard, although it never practised with it.
+    result: The guard had to be built first. It turned out to park very reliably with the guard, although it never practised with it.
     status: stopped
   guard-forwards:
     run: park-forwards-errors-20270101-133011
@@ -180,7 +180,7 @@ runs:
     title: Fine-tuning sideways
     from: guard-sideways
     goal: Stand exactly in the middle and straight, with small changes and more points for precision.
-    result: It stands straighter, but another mistake became more common. The car backs in, is blocked with its nose still out, and stays there. Overall no better.
+    result: It stands straighter, but another mistake became more common. The car backs in, is blocked with its nose still out, and stays there. Overall at best a little better.
     status: stopped
   hard-sideways:
     run: park-sideways-errors-20270101-174816
