@@ -88,7 +88,8 @@ best ones breed the next generation. `--resume` continues, also after raising `g
 ## Replay page
 
 `web/` is a Next.js app that plays back the recorded drives: all cars of a generation, one car
-with its camera view, or the best car of every generation together.
+with its camera view, or the best car of every generation together. **3D** shows the same drives
+with a free camera, a camera that follows a car, or the view from the car.
 
 ```bash
 cd web

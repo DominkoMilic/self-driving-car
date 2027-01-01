@@ -2,7 +2,7 @@
 
 The full brief is `PLAN.md`. Read it before writing code. Its section 2 rules always apply.
 
-**Current milestone:** 3D view for the web page (`three` is approved). M9 is done.
+**Current milestone:** none running. M9 and the 3D view of the web page are done.
 Still open from M6: training on `mps`, on the owner's Mac.
 
 ## Commands
