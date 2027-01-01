@@ -7,7 +7,7 @@ and the car drives towards it in the direction of +x. Evolution needs thousands 
 """
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import numpy as np
 
@@ -149,6 +149,19 @@ def generate_lot(
         curvature,
         *_turn(goal, way, spare),
     )
+
+
+def parked_the_other_way(lot: Lot) -> Lot:
+    """The same lot with the car the other way round in its space: backwards, not forwards."""
+    other = {"forwards": "backwards", "backwards": "forwards"}[lot.way]
+    heading = lot.wanted.heading_rad + (math.pi if other == "backwards" else 0.0)
+    goal = (
+        lot.wanted.x_m - CAR_MIDDLE_M * math.cos(heading),
+        lot.wanted.y_m - CAR_MIDDLE_M * math.sin(heading),
+        heading,
+    )
+    turn, from_turn_m = _turn(goal, other, 0.0)
+    return replace(lot, way=other, goal=goal, turn=turn, from_turn_m=from_turn_m)
 
 
 def _turn(

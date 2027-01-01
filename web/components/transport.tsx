@@ -4,7 +4,7 @@ import { Button, Checkbox, Select } from "./ui";
 
 const SPEEDS = [0.5, 1, 2, 4, 8];
 
-type Props = { state: PlayerState; duration: number; unit: string; dispatch: Dispatch<Action> };
+type Props = { state: PlayerState; duration: number; /** Without it, playback stays where it is. */ unit?: string; dispatch: Dispatch<Action> };
 
 export function Transport({ state, duration, unit, dispatch }: Props) {
   const { replay, selection, time, playing, speed, auto } = state;
@@ -60,7 +60,7 @@ export function Transport({ state, duration, unit, dispatch }: Props) {
           onChange={(ghost) => dispatch({ type: "select", change: { ghost } })}
         />
       )}
-      {selection.view !== "best" && (
+      {unit && selection.view !== "best" && (
         <Checkbox
           label={`Go to next ${unit.toLowerCase()} by itself`}
           checked={auto}

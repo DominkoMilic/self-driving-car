@@ -53,7 +53,7 @@ const VIEWS: Record<Source, { value: View; label: string }[]> = {
   ],
 };
 const UNITS: Record<Source, string> = { evolution: "Generation", training: "Round", obstacles: "Setup", parking: "Generation" };
-const WAY_NAMES: Record<Way, string> = { forwards: "Forwards", backwards: "Backwards", sideways: "Sideways" };
+const WAY_NAMES: Record<Way | "any", string> = { any: "Any way", forwards: "Forwards", backwards: "Backwards", sideways: "Sideways" };
 const ENDS: Record<string, string> = {
   finished: "Finished the lap",
   stopped: "Stopped before the obstacle on the road",
@@ -221,7 +221,8 @@ export function Player({ replay }: { replay: Replay }) {
   );
 }
 
-const WAY_TEXTS: Record<Way, string> = {
+const WAY_TEXTS: Record<Way | "any", string> = {
+  any: "park",
   forwards: "drive forwards into the green space",
   backwards: "drive backwards into the green space",
   sideways: "park sideways in the green space between two cars",
