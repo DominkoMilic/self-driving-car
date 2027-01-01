@@ -2,6 +2,7 @@
 
 Usage: uv run python -m ml.evaluate runs/train-<time>/best.pt
        uv run python -m ml.evaluate expert            (the automatic driver, to compare)
+       add --randomize for other colours, light, camera mounting and delays in every run
 
 Every track is driven in both directions from standstill on the centre line. A run ends when
 the laps are done, when the car leaves the road, or after a time limit. A track counts as
@@ -23,13 +24,20 @@ import cv2
 import numpy as np
 import torch
 
-from car.config import CONFIG_DIR, CameraConfig, CarConfig, TrackConfig, load_config
+from car.config import (
+    CONFIG_DIR,
+    CameraConfig,
+    CarConfig,
+    RandomizeConfig,
+    TrackConfig,
+    load_config,
+)
 from car.drive import control_step
 from car.policy import Policy, load_network_policy
 from ml.dataset import SEED_RANGES, git_commit
-from sim.camera import FloorCamera
 from sim.expert import Expert
-from sim.texture import draw_track, world_to_texture
+from sim.randomize import Conditions, randomize
+from sim.texture import world_to_texture
 from sim.track import generate_track
 from sim.world import World
 
@@ -104,16 +112,42 @@ def drive(world: World, policy: Policy, seed: int, direction: int, laps: int = L
     )
 
 
-def drive_track(seed: int, policy_name: str, device: str) -> list[Drive]:
+def nominal_conditions() -> Conditions:
+    return Conditions(
+        load_config(CarConfig, CONFIG_DIR / "car.yaml"),
+        load_config(CameraConfig, CONFIG_DIR / "camera.yaml"),
+        load_config(TrackConfig, CONFIG_DIR / "track.yaml"),
+    )
+
+
+def make_world(
+    seed: int, direction: int, randomized: bool, *, network_rows_only: bool = False
+) -> World:
+    """The world of one run. Place the car with `reset`, which also sets the direction."""
+    conditions = nominal_conditions()
+    track = generate_track(seed, conditions.track)
+    if randomized:
+        ranges = load_config(RandomizeConfig, CONFIG_DIR / "randomize.yaml")
+        conditions = randomize(conditions, ranges, seed, direction)
+    return World(
+        track,
+        conditions.car,
+        conditions.camera,
+        conditions.track,
+        network_rows_only=network_rows_only,
+        effects=conditions.effects if randomized else None,
+    )
+
+
+def drive_track(seed: int, policy_name: str, device: str, randomized: bool = False) -> list[Drive]:
     """Both directions on one track. Runs in a separate process."""
     torch.set_num_threads(1)
-    car = load_config(CarConfig, CONFIG_DIR / "car.yaml")
-    camera = load_config(CameraConfig, CONFIG_DIR / "camera.yaml")
-    track_config = load_config(TrackConfig, CONFIG_DIR / "track.yaml")
-    track = generate_track(seed, track_config)
-    world = World(track, car, camera, track_config, network_rows_only=True)
+    # Policies only know the normal car and camera, as on a real car.
+    car, camera = nominal_conditions().car, nominal_conditions().camera
     drives = []
     for direction in (1, -1):
+        world = make_world(seed, direction, randomized, network_rows_only=True)
+        track = world.track
         if policy_name == EXPERT:
             policy = expert_policy(world, Expert(track, car, direction))
         else:
@@ -127,9 +161,11 @@ def expert_policy(world: World, expert: Expert) -> Policy:
     return lambda frame: expert.command(world.state, world.position)
 
 
-def drive_all(seeds: Sequence[int], policy_name: str, device: str) -> list[Drive]:
+def drive_all(
+    seeds: Sequence[int], policy_name: str, device: str, randomized: bool = False
+) -> list[Drive]:
     """Drive every track, using all processor cores. The result does not depend on their number."""
-    job = partial(drive_track, policy_name=policy_name, device=device)
+    job = partial(drive_track, policy_name=policy_name, device=device, randomized=randomized)
     workers = min(os.cpu_count() or 1, len(seeds))
     context = get_context("spawn")  # forking is unsafe once PyTorch has started threads
     with ProcessPoolExecutor(workers, mp_context=context) as pool:
@@ -196,12 +232,9 @@ def choose_for_video(drives: list[Drive], count: int) -> list[Drive]:
     return [*first[: count - 1], worst]
 
 
-def write_video(drives: list[Drive], path: Path, title: str) -> Path:
+def write_video(drives: list[Drive], path: Path, title: str, randomized: bool = False) -> Path:
     """Replay recorded paths at real speed: camera view, map and status."""
-    car = load_config(CarConfig, CONFIG_DIR / "car.yaml")
-    camera_config = load_config(CameraConfig, CONFIG_DIR / "camera.yaml")
-    track_config = load_config(TrackConfig, CONFIG_DIR / "track.yaml")
-    camera = FloorCamera(camera_config, track_config)
+    car, track_config = nominal_conditions().car, nominal_conditions().track
     size = (CAMERA_VIEW_WIDTH + VIEW_HEIGHT, VIEW_HEIGHT + STATUS_HEIGHT)
     writer = None
     for codec in ("avc1", "mp4v"):  # H.264 plays everywhere, but not every system can write it
@@ -214,14 +247,15 @@ def write_video(drives: list[Drive], path: Path, title: str) -> Path:
         raise OSError(f"cannot write video {path}")
 
     for d in drives:
-        texture = draw_track(generate_track(d.seed, track_config), track_config)
+        world = make_world(d.seed, d.direction, randomized)
+        texture = world.texture
         small = cv2.resize(texture, (VIEW_HEIGHT, VIEW_HEIGHT), interpolation=cv2.INTER_AREA)
         scale = VIEW_HEIGHT / len(texture)
         trail = world_to_texture(np.column_stack((d.x, d.y)), track_config) * scale
         trail = np.round(trail * 16).astype(np.int32)  # 1/16 pixel precision
         way = "counter-clockwise" if d.direction == 1 else "clockwise"
         for i in range(len(d.x)):
-            view = camera.render(texture, d.x[i], d.y[i], d.heading[i])
+            view = world.view(d.x[i], d.y[i], d.heading[i])
             view = cv2.resize(view, (CAMERA_VIEW_WIDTH, VIEW_HEIGHT))
             draw_steering_bar(view, d.steering[i])
             overview = small.copy()
@@ -290,6 +324,7 @@ def main() -> None:
     parser.add_argument("--output", type=Path, help="default: a new folder in runs/")
     parser.add_argument("--device", default="cpu", help="cpu is fastest for single images")
     parser.add_argument("--video-runs", type=int, default=3, help="0 = no video")
+    parser.add_argument("--randomize", action="store_true", help="other conditions in every run")
     parser.add_argument("--final-test", metavar="REASON", help="use the final test tracks")
     args = parser.parse_args()
 
@@ -303,10 +338,11 @@ def main() -> None:
         record_test_use(args.policy, args.final_test)
 
     start = time.perf_counter()
-    drives = drive_all(seeds, args.policy, args.device)
+    drives = drive_all(seeds, args.policy, args.device, args.randomize)
     summary = {
         "policy": args.policy,
         "tracks_used": "final test" if args.final_test else "validation",
+        "randomized": args.randomize,
         "laps_required": LAPS,
         "git_commit": git_commit(),
         **summarise(drives),
@@ -319,7 +355,7 @@ def main() -> None:
     if args.video_runs > 0:
         name = "Automatic driver" if args.policy == EXPERT else "Neural network, camera only"
         chosen = choose_for_video(drives, args.video_runs)
-        print(f"saved {write_video(chosen, output / 'video.mp4', name)}")
+        print(f"saved {write_video(chosen, output / 'video.mp4', name, args.randomize)}")
 
 
 if __name__ == "__main__":
