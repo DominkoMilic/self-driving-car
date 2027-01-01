@@ -1,11 +1,16 @@
 import { lotShape } from "./lot.ts";
 import { trackShape, type TrackShape } from "./track.ts";
 import type {
-  Aid, Drive, LotData, Meta, ObstacleDrive, ObstacleMeta, ParkingMeta, Setup, Way,
+  Aid, CameraSettings, Drive, LotData, Meta, ObstacleDrive, ObstacleMeta, ParkingMeta, Setup, Way,
 } from "./types.ts";
 
 /** Ways of parking with recorded drives in public/replay/. */
 export const WAYS: Way[] = ["forwards", "backwards", "sideways"];
+
+/** Where the camera of the car is, as in configs/camera.yaml. Checked by a test. */
+export const CAMERA: CameraSettings = {
+  height: 0.12, forward: 0.17, pitch: 0.3490658503988659, focal: 134.25594098836478, width: 320, rows: 240, crop: [75, 182],
+};
 
 export type Path = {
   count: number;
@@ -168,22 +173,45 @@ async function get(url: string): Promise<Response> {
   return response;
 }
 
-export async function loadReplay(base = "/replay"): Promise<Replay> {
+async function unpack(url: string): Promise<ArrayBuffer> {
   if (typeof DecompressionStream === "undefined") {
     throw new Error("This browser is too old to open the recorded drives.");
   }
-  const unpack = async (name: string) => {
-    const packed = (await get(`${base}/${name}.bin`)).body!;
-    return new Response(packed.pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
-  };
-  const read = async (name: string) => (await get(`${base}/${name}.json`)).json();
-  const runs = async (name: string) => {
-    const [meta, bytes] = await Promise.all([read(name), unpack(name)]);
-    return { meta, bytes: new Uint8Array(bytes) };
-  };
+  const packed = (await get(`${url}.bin`)).body!;
+  return new Response(packed.pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
+}
+
+const read = async (url: string) => (await get(`${url}.json`)).json();
+
+async function runs(url: string) {
+  const [meta, bytes] = await Promise.all([read(url), unpack(url)]);
+  return { meta, bytes: new Uint8Array(bytes) };
+}
+
+export async function loadReplay(base = "/replay"): Promise<Replay> {
   const [meta, steps, obstacles, parking] = await Promise.all([
-    read("meta"), unpack("steps"), runs("obstacles"),
-    Promise.all(WAYS.map((way) => runs(`parking-${way}`))),
+    read(`${base}/meta`), unpack(`${base}/steps`), runs(`${base}/obstacles`),
+    Promise.all(WAYS.map((way) => runs(`${base}/parking-${way}`))),
   ]);
   return new Replay(meta, new Int8Array(steps), obstacles, parking);
 }
+
+/** One evolution of parking on its own, without any tracks. */
+export function parkingReplay(parking: ParkingRuns): Replay {
+  const { period, headingStep, steeringSteps, run } = parking.meta;
+  const nobody = { score: 0, drives: [] };
+  return new Replay(
+    {
+      runs: [run], period, headingStep, steeringSteps,
+      road: { width: 0, edge: 0, center: 0, dash: 0, gap: 0 },
+      camera: CAMERA,
+      tracks: {}, stats: [], generations: [],
+      showcase: { expert: nobody, evolution: [], training: [], trainingError: [] },
+    },
+    new Int8Array(),
+    null,
+    [parking],
+  );
+}
+
+export const loadRun = async (id: string): Promise<Replay> => parkingReplay(await runs(`/history/${id}`));

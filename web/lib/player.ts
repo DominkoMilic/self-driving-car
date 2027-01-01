@@ -76,6 +76,8 @@ const RAMP = [
 ];
 const MAX_NAMED = 12;
 const WAIT_S = 0.8;
+/** With so few generations, all are shown at first. */
+const FEW = 10;
 
 /** What is shown of the recorded drives. */
 export type Shown = Pick<Selection, "source" | "way">;
@@ -143,6 +145,7 @@ export function someGenerations(replay: Replay, shown: Shown): number[] {
   const count = entriesOf(replay, shown).length;
   // The slow approach and driving backwards take another way, so they are not compared with the others at first
   if (source === "obstacles") return [0, 1, 2];
+  if (source === "parking" && count <= FEW) return [...Array(count).keys()];
   const every = { evolution: 10, training: 5, parking: 10 }[source];
   return [...Array(count).keys()].filter((g) => g % every === 0 || g === count - 1);
 }
@@ -222,6 +225,10 @@ export function initialState(replay: Replay): PlayerState {
     waited: 0,
   };
 }
+
+/** For a replay that has only one evolution of parking. */
+export const parkingState = (replay: Replay): PlayerState =>
+  select(initialState(replay), { source: "parking" });
 
 function select(state: PlayerState, change: Partial<Selection>, keepTime = false): PlayerState {
   const { replay, selection: old } = state;

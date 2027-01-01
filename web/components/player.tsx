@@ -15,16 +15,17 @@ import { ParkingAid } from "./parking-aid";
 import { ScoreChart } from "./score-chart";
 import { TrackMap } from "./track-map";
 import { Transport } from "./transport";
+import { usePlayback } from "./use-playback";
 import { Band, Button, Checkbox, Choice, Facts, Note, Select, Title } from "./ui";
 
 /** Loaded only when it is opened, because the 3D library is large. */
-const Track3d = dynamic(() => import("./track-3d").then((m) => m.Track3d), {
+export const Track3d = dynamic(() => import("./track-3d").then((m) => m.Track3d), {
   ssr: false,
   loading: () => <div className="aspect-square w-full rounded bg-[#050608]" />,
 });
 
-type Display = "top" | "3d";
-const DISPLAYS: { value: Display; label: string }[] = [
+export type Display = "top" | "3d";
+export const DISPLAYS: { value: Display; label: string }[] = [
   { value: "top", label: "Top view" },
   { value: "3d", label: "3D" },
 ];
@@ -34,7 +35,7 @@ const SOURCES: { value: Source; label: string }[] = [
   { value: "obstacles", label: "Avoiding obstacles" },
   { value: "parking", label: "Parking" },
 ];
-const GENERATION_VIEWS: { value: View; label: string }[] = [
+export const GENERATION_VIEWS: { value: View; label: string }[] = [
   { value: "all", label: "All cars" },
   { value: "one", label: "One car" },
   { value: "best", label: "Best of every generation" },
@@ -64,9 +65,6 @@ const ENDS: Record<string, string> = {
 };
 const endText = (drive: Drive) => (drive.end === "hit" && typeof drive.track === "string" ? "Hit a parked car" : ENDS[drive.end]) ?? "Left the road";
 
-/** Longest step of the playback, so that it does not jump after the tab was hidden. */
-const MAX_STEP_S = 0.1;
-
 export function Player({ replay }: { replay: Replay }) {
   const [state, dispatch] = useReducer(reducer, replay, initialState);
   const [display, setDisplay] = useState<Display>("top");
@@ -82,16 +80,7 @@ export function Player({ replay }: { replay: Replay }) {
     if (!matchMedia("(prefers-reduced-motion: reduce)").matches) dispatch({ type: "play", playing: true });
   }, []);
 
-  useEffect(() => {
-    if (!playing) return;
-    let last = performance.now();
-    let frame = requestAnimationFrame(function step(now) {
-      dispatch({ type: "tick", seconds: Math.min(Math.max(now - last, 0) / 1000, MAX_STEP_S) });
-      last = now;
-      frame = requestAnimationFrame(step);
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [playing]);
+  usePlayback(playing, dispatch);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -209,7 +198,7 @@ export function Player({ replay }: { replay: Replay }) {
               <EntryList replay={replay} selection={selection} dispatch={dispatch} />
             </aside>
           </div>
-          {source === "parking" && <TestResult {...parkingOf(replay, selection).test} />}
+          {source === "parking" && <TestResult test={parkingOf(replay, selection).test} />}
           {source === "obstacles" ? (
             <Note>
               Distance levels work like the parking aid of a real car. Each of the 12 sensors shows the
@@ -243,7 +232,9 @@ function parkingText({ way, numbers, population }: ParkingMeta): string {
 }
 
 /** The test in lots that nobody used before. */
-function TestResult({ lots, first, chosen }: ParkingMeta["test"]) {
+function TestResult({ test }: Pick<ParkingMeta, "test">) {
+  if (!test) return null;
+  const { lots, first, chosen } = test;
   return (
     <div id="test" className="mb-6">
       <Title>Test in {lots} new parking lots</Title>
@@ -253,7 +244,7 @@ function TestResult({ lots, first, chosen }: ParkingMeta["test"]) {
   );
 }
 
-function Status({ replay, scene, time, view }: { replay: Replay; scene: Scene; time: number; view: View }) {
+export function Status({ replay, scene, time, view }: { replay: Replay; scene: Scene; time: number; view: View }) {
   const count = { driving: 0, finished: 0, stopped: 0, hit: 0, crashed: 0, parked: 0, missed: 0 };
   let one = "";
   let withObstacles = false;
@@ -285,7 +276,7 @@ function Status({ replay, scene, time, view }: { replay: Replay; scene: Scene; t
 
 type PanelProps = { replay: Replay; selection: Selection; dispatch: Dispatch<Action> };
 
-function Picker({ replay, selection, unit, dispatch }: PanelProps & { unit: string }) {
+export function Picker({ replay, selection, unit, dispatch }: PanelProps & { unit: string }) {
   const { source, gen } = selection;
   const count = entriesOf(replay, selection).length;
   const go = (to: number) => dispatch({ type: "go", gen: to });

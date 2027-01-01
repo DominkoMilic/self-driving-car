@@ -11,6 +11,10 @@
   --color-best: light-dark(#c2410c, #e8662a);
   --color-mean: light-dark(#2a78d6, #3987e5);
   --color-floor: #505354;
+  /* Runs in a comparison. Checked for colour blindness in this order */
+  --color-run-1: light-dark(#257de0, #338ced);
+  --color-run-2: light-dark(#f47230, #e76624);
+  --color-run-3: light-dark(#00b894, #00a888);
   --font-sans: var(--font-barlow), "Helvetica Neue", Arial, sans-serif;
   --font-title: var(--font-barlow-condensed), "Arial Narrow", Arial, sans-serif;
 }
