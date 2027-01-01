@@ -909,3 +909,18 @@ All finished parking runs in that test (1,000 lots, seeds 32,000-32,999, up to t
 
 So practising with the errors matters most. For forwards, practising with the guard made no clear difference
 (981 and 983). For sideways, 926 is the number to beat: the 965 above was measured without the spare room.
+
+### Sideways: practice in hard lots
+
+Run `park-sideways-errors-20270101-174816`, started from the fine-tuned car, 50 generations, no touches. Half of the
+lots of every generation are ones in which many cars failed before, and the car must leave 1 cm to every line.
+The car was chosen in lots 11,000-11,599. In the same 1,000 new lots as above (seeds 32,000-32,999):
+
+| Sideways | Parked | Outside | Stuck | Touched a car |
+|---|---|---|---|---|
+| Fine-tuned (before) | 926 | 21 | 50 | 0 |
+| Practised in hard lots | **986** | 9 | 5 | 0 |
+
+979 of them parked at the first try. The fine-tuned car also ran out of time in 1 lots. So the failures fell from 74 to 14. The rule allows 10 of 1,000, so it is not reached
+yet. The curve hardly rose during the run, because the lots were chosen to be hard. Only the test shows the progress.
+Forwards and backwards now get the same practice.

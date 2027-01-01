@@ -187,8 +187,8 @@ runs:
     title: Sideways in hard lots
     from: tune-sideways
     goal: Practise more in the lots where many cars failed, and leave some room to every line.
-    result: Still running when this page was made.
-    status: running
+    result: Practising in the hard lots and leaving room to the lines removed most of the failures. Just below the rule of 1 in 100 not parked. Stopped after 50 generations to test it.
+    status: stopped
 
 # Runs that stopped before they finished one generation or right after it. They have no page.
 false_starts:
