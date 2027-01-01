@@ -1,0 +1,21 @@
+# Evolution of parking (M9C)
+seed: 0
+population: 240
+generations: 300
+lots_per_generation: 8
+hidden: 12                    # neurons of the network
+initial_std: 0.3              # spread of the random weights in generation 0
+# The lots start easy. They get this much harder after every generation in which car 0, the middle of
+# the population, parked in at least this part of them. Difficulty 1 is the full difficulty.
+difficulty_step: 0.02
+harder_when_parked: 0.75
+
+# Score of one drive, 100 at most. The distance to the goal counts metres, and for every radian that
+# the car would still have to turn this much more, because a car cannot turn on the spot:
+turn_cost_m: 0.3
+closer: 45.0                  # for ending at the goal, less the farther away the car ends
+precise: 25.0                 # extra for the last centimetres
+precise_m: 0.08               # at this distance about a third of it is left
+parked: 25.0                  # for standing still, completely inside the space
+quick: 5.0                    # of this, the part of the time that was not needed
+hit_punishment: 20.0

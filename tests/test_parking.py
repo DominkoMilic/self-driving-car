@@ -19,6 +19,7 @@ from sim.parking import (
     WAYS,
     Lot,
     ParkingBatch,
+    _on_the_way_in,
     corners_of,
     generate_lot,
 )
@@ -47,12 +48,27 @@ def outline(box: np.ndarray, points: int = 400) -> np.ndarray:
 
 
 @pytest.mark.parametrize("way", WAYS)
+def test_easy_lots_start_near_the_space_on_a_way_that_the_car_can_drive(way: str) -> None:
+    for lot in lots(way, 40, 0.0):
+        assert math.dist(lot.start[:2], lot.goal[:2]) < 0.26
+        # From share 1 to 0 in small steps: straight or in one curve, and never sideways
+        way_in = [_on_the_way_in(lot.goal, way, 0.8, share) for share in np.linspace(1, 0, 200)]
+        assert way_in[0] == pytest.approx((-0.8, 0.0, 0.0), abs=1e-9)
+        step = max(math.dist(a[:2], b[:2]) for a, b in zip(way_in, way_in[1:], strict=False))
+        for a, b in zip(way_in, way_in[1:], strict=False):
+            middle = (a[2] + b[2]) / 2
+            dx, dy = b[0] - a[0], b[1] - a[1]
+            assert abs(dx * math.sin(middle) - dy * math.cos(middle)) < 1e-4
+            assert abs(b[2] - a[2]) <= step / 0.365
+
+
+@pytest.mark.parametrize("way", WAYS)
 def test_same_seed_gives_the_same_lot_and_others_differ(way: str) -> None:
     assert generate_lot(3, way, CONFIG) == generate_lot(3, way, CONFIG)
     assert generate_lot(3, way, CONFIG) != generate_lot(4, way, CONFIG)
 
 
-@pytest.mark.parametrize("difficulty", [0.0, 1.0])
+@pytest.mark.parametrize("difficulty", [0.0, 0.3, 0.7, 1.0])
 @pytest.mark.parametrize("way", WAYS)
 def test_every_lot_is_fair(way: str, difficulty: float) -> None:
     """Nothing stands in the wanted space, at the start or in another parked car."""

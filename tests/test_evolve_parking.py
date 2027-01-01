@@ -1,0 +1,143 @@
+import dataclasses
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+from car.config import CONFIG_DIR, EvolveParkingConfig, ParkingConfig, load_config
+from ml.evaluate_parking import CHOICE_LOTS, FINAL_LOTS, VALIDATION_LOTS
+from ml.evolve_parking import TRAINING_LOTS, Evolution, evolve, lots_for
+from ml.park import (
+    DEAD_ZONE_MPS,
+    INPUTS,
+    ParkingRun,
+    commands,
+    distance_to_goal,
+    park_all,
+    score,
+    weight_count,
+)
+from sim.parking import Lot, generate_lot
+
+CONFIG = load_config(EvolveParkingConfig, CONFIG_DIR / "evolve_parking.yaml")
+PARKING = load_config(ParkingConfig, CONFIG_DIR / "parking.yaml")
+LIMIT_S = PARKING.time_limit_s
+
+
+def cars(count: int, seed: int = 0) -> np.ndarray:
+    return np.random.default_rng(seed).normal(0, 0.5, (count, weight_count(CONFIG.hidden)))
+
+
+def mirrored(lot: Lot) -> Lot:
+    def flip(box):
+        return dataclasses.replace(box, y_m=-box.y_m, heading_rad=-box.heading_rad)
+
+    return dataclasses.replace(
+        lot,
+        spaces=[flip(b) for b in lot.spaces],
+        parked=[flip(b) for b in lot.parked],
+        wanted=flip(lot.wanted),
+        start=(lot.start[0], -lot.start[1], -lot.start[2]),
+        goal=(lot.goal[0], -lot.goal[1], -lot.goal[2]),
+        side=-lot.side,
+    )
+
+
+def test_left_and_right_spaces_are_driven_as_mirror_images() -> None:
+    some = [generate_lot(seed, "forwards", PARKING) for seed in range(12)]
+    a = park_all(cars(12), some, CONFIG.hidden)
+    b = park_all(cars(12), [mirrored(lot) for lot in some], CONFIG.hidden)
+    for one, other in zip(a, b, strict=True):
+        assert one.end == other.end
+        n = min(len(one.x), 100)
+        np.testing.assert_allclose(one.x[:n], other.x[:n], atol=1e-3)
+        np.testing.assert_allclose(one.y[:n], -other.y[:n], atol=1e-3)
+
+
+def test_a_drive_does_not_depend_on_the_cars_next_to_it() -> None:
+    some = [generate_lot(seed, "forwards", PARKING) for seed in range(6)]
+    together = park_all(cars(6), some, CONFIG.hidden)
+    for i in range(6):
+        alone = park_all(cars(6)[i : i + 1], some[i : i + 1], CONFIG.hidden)[0]
+        assert alone.end == together[i].end
+        np.testing.assert_allclose(alone.x, together[i].x, atol=1e-6)
+
+
+def test_commands_stay_in_their_limits_and_small_speeds_mean_standing() -> None:
+    inputs = np.random.default_rng(1).normal(0, 1, (500, INPUTS))
+    steering, speed = commands(cars(500), inputs, CONFIG.hidden)
+    assert np.abs(steering).max() <= 1 and np.abs(speed).max() <= 0.4
+    assert (speed < 0).any() and (speed > 0).any()
+    assert np.abs(speed[speed != 0]).min() >= DEAD_ZONE_MPS
+
+
+def test_distance_to_goal_counts_place_and_direction() -> None:
+    assert distance_to_goal((0, 0, 0), 0.5) == 0
+    assert distance_to_goal((0.3, 0.4, -1.0)) == pytest.approx(0.5)
+    assert distance_to_goal((0.3, 0.4, -1.0), 0.5) == pytest.approx(1.0)
+
+
+def run(end: str, left: float, time_s: float = 10.0) -> ParkingRun:
+    nothing = np.zeros(1)
+    return ParkingRun(end, time_s, (1.0, 0.0, 0.0), (left, 0.0, 0.0), *(nothing,) * 5)
+
+
+def test_score_rewards_what_we_want() -> None:
+    def points(*args) -> float:
+        return score(run(*args), CONFIG, LIMIT_S)
+
+    assert points("parked", 0.0, 0.0) == pytest.approx(100.0)
+    assert points("parked", 0.02) > points("time limit", 0.02) > points("hit", 0.02)
+    assert points("parked", 0.02, 5.0) > points("parked", 0.02, 15.0)
+    assert points("time limit", 0.1) > points("time limit", 0.3)
+    crooked = dataclasses.replace(run("stuck", 0.02), last_goal=(0.02, 0.0, 0.7))
+    assert score(crooked, CONFIG, LIMIT_S) < points("stuck", 0.02) - 20
+    assert points("time limit", 1.0) < 1 and points("time limit", 5.0) < 1  # not moving, or away
+
+
+def test_evolution_never_uses_test_lots() -> None:
+    assert lots_for(5, "forwards", CONFIG) == lots_for(5, "forwards", CONFIG)
+    seeds = {s for g in range(CONFIG.generations) for s in lots_for(g, "forwards", CONFIG)}
+    assert max(seeds) < TRAINING_LOTS <= min(CHOICE_LOTS)
+    assert not set(CHOICE_LOTS) & set(VALIDATION_LOTS) and not set(VALIDATION_LOTS) & set(
+        FINAL_LOTS
+    )
+
+
+def test_every_generation_has_as_many_right_angle_as_slanted_spaces() -> None:
+    for generation in range(10):
+        kinds = [
+            generate_lot(seed, "forwards", PARKING).kind
+            for seed in lots_for(generation, "forwards", CONFIG)
+        ]
+        half = CONFIG.lots_per_generation / 2
+        assert kinds.count("slanted") == kinds.count("right angle") == half
+    assert len(set(lots_for(0, "sideways", CONFIG))) == CONFIG.lots_per_generation
+
+
+def test_evolution_finds_hidden_weights() -> None:
+    """A problem with a known answer: the score is the distance from some secret weights."""
+    evolution = Evolution(CONFIG)
+    secret = np.random.default_rng(5).normal(0, 1, len(evolution.middle))
+    for generation in range(150):
+        population = evolution.population(generation)
+        evolution.learn(population, -np.linalg.norm(population - secret, axis=1), generation)
+    assert np.linalg.norm(evolution.middle - secret) < 0.05 * np.linalg.norm(secret)
+
+
+def test_a_small_evolution_runs_and_is_repeatable(tmp_path: Path) -> None:
+    small = dataclasses.replace(CONFIG, population=12, generations=2, lots_per_generation=2)
+    a = evolve(small, "forwards", tmp_path / "a")
+    b = evolve(small, "forwards", tmp_path / "b")
+    assert [s["best"] for s in a] == [s["best"] for s in b]
+    assert a[0]["difficulty"] == a[1]["difficulty"] == 0  # random cars cannot park yet
+    weights = np.load(tmp_path / "a" / "best.npz")["weights"]
+    assert weights.shape == (2, weight_count(CONFIG.hidden))
+
+
+def test_lots_get_harder_only_after_success(tmp_path: Path) -> None:
+    easy = dataclasses.replace(
+        CONFIG, population=4, generations=3, lots_per_generation=2, harder_when_parked=0.0
+    )
+    stats = evolve(easy, "forwards", tmp_path / "easy")
+    assert [s["difficulty"] for s in stats] == pytest.approx([0.0, 0.02, 0.04])
