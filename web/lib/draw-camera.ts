@@ -1,6 +1,7 @@
 import type { Replay } from "./replay.ts";
 import { fillPieces, trackShape, type Point } from "./track.ts";
-import type { Drive } from "./types.ts";
+import { OBSTACLE_COLOUR } from "./obstacles.ts";
+import type { Drive, ObstacleDrive } from "./types.ts";
 
 const FRAME = "#ffcf1f";
 const NEAR_M = 0.02;
@@ -11,6 +12,7 @@ export function drawCamera(
   replay: Replay,
   drive: Drive,
   time: number,
+  showObstacles: boolean,
 ): void {
   const { width, height } = g.canvas;
   const c = replay.meta.camera;
@@ -19,12 +21,13 @@ export function drawCamera(
   const [cos, sin] = [Math.cos(pose.heading), Math.sin(pose.heading)];
   const [cosPitch, sinPitch] = [Math.cos(c.pitch), Math.sin(c.pitch)];
 
-  /** Right, down and depth, seen from the camera. */
-  const toCamera = ([x, y]: Point) => {
+  /** Right, down and depth, seen from the camera. `up` is the height above the floor. */
+  const toCamera = ([x, y]: Point, up = 0) => {
     const [dx, dy] = [x - pose.x, y - pose.y];
     const ahead = dx * cos + dy * sin - c.forward;
     const left = dy * cos - dx * sin;
-    return [-left, c.height * cosPitch - ahead * sinPitch, ahead * cosPitch + c.height * sinPitch];
+    const below = c.height - up;
+    return [-left, below * cosPitch - ahead * sinPitch, ahead * cosPitch + below * sinPitch];
   };
   const toPixel = ([right, down, depth]: number[]): Point => [
     (c.width / 2 + (c.focal * right) / depth) * scale,
@@ -39,7 +42,7 @@ export function drawCamera(
 
   const visible: Point[][] = [];
   for (const piece of trackShape(replay.meta.tracks[drive.track], replay.meta.road).pieces) {
-    const corners = piece.map(toCamera);
+    const corners = piece.map((p) => toCamera(p));
     if (corners.every((p) => p[2] <= NEAR_M)) continue;
     const clipped: number[][] = [];
     corners.forEach((a, i) => {
@@ -55,6 +58,31 @@ export function drawCamera(
   }
   g.fillStyle = "#f0f0f0";
   fillPieces(g, visible);
+
+  if (showObstacles && replay.setupOf(drive)) {
+    const { radius, height: tall } = replay.obstacles!.meta.obstacle;
+    const ahead = ([x, y]: Point) => (x - pose.x) * cos + (y - pose.y) * sin - c.forward;
+    const standing = (drive as ObstacleDrive).obstacles
+      .filter((o) => ahead(o) > radius)
+      .sort((a, b) => ahead(b) - ahead(a));
+    g.fillStyle = OBSTACLE_COLOUR;
+    for (const [x, y] of standing) {
+      // A cylinder as upright pieces around its axis. Together they cover its whole shape.
+      const rim = [...Array(25).keys()].map((i): Point => {
+        const angle = (i / 24) * 2 * Math.PI;
+        return [x + radius * Math.cos(angle), y + radius * Math.sin(angle)];
+      });
+      const place = (p: Point, up: number) => {
+        const [right, down, depth] = toCamera(p, up);
+        return toPixel([right, down, Math.max(depth, NEAR_M)]);
+      };
+      for (let i = 0; i < 24; i++) {
+        const [a, b] = [rim[i], rim[i + 1]];
+        fillPieces(g, [[place(a, 0), place(b, 0), place(b, tall), place(a, tall)]]);
+      }
+      fillPieces(g, [rim.map((p) => place(p, tall)), rim.map((p) => place(p, 0))]);
+    }
+  }
 
   // The part that the network sees
   g.strokeStyle = FRAME;

@@ -1,6 +1,6 @@
 import { memo, type Dispatch } from "react";
 import {
-  BEST_COLOUR, CAR_COLOUR, bestIndex, carsOf, colourOf, entriesOf, someGenerations,
+  BEST_COLOUR, CAR_COLOUR, bestIndex, carsOf, colourOf, entriesOf, entryName, someGenerations,
   type Action, type Selection,
 } from "@/lib/player.ts";
 import type { Replay } from "@/lib/replay.ts";
@@ -44,6 +44,7 @@ function Generations({ replay, selection, dispatch }: Props) {
   const entries = entriesOf(replay, source);
   const evolution = source === "evolution";
   const all = [...entries.keys()];
+  const obstacles = source === "obstacles";
   const presets: [string, number[]][] = [
     ["All", all],
     ["None", []],
@@ -52,19 +53,28 @@ function Generations({ replay, selection, dispatch }: Props) {
   ];
   return (
     <div>
-      <Title>Show or hide {evolution ? "generations" : "rounds"}, with average score</Title>
-      <div className="my-2 flex flex-wrap gap-1.5">
+      <Title>
+        {obstacles
+          ? "Show or hide setups"
+          : `Show or hide ${evolution ? "generations" : "rounds"}, with average score`}
+      </Title>
+      {!obstacles && <div className="my-2 flex flex-wrap gap-1.5">
         {presets.map(([name, generations]) => (
           <Button key={name} onClick={() => dispatch({ type: "select", change: { shown: generations } })}>
             {name}
           </Button>
         ))}
-      </div>
+      </div>}
       <Rows>
         {all.map((gen) => (
           <Row
             key={gen}
-            name={`${evolution ? "Generation" : "Round"} ${gen}`}
+            name={entryName(replay, source, gen)}
+            result={
+              obstacles
+                ? `stops correctly on ${entries[gen].drives.filter((d) => d.end === "stopped").length} of ${entries[gen].drives.length} tracks`
+                : undefined
+            }
             entry={entries[gen]}
             colour={colourOf(gen, entries.length)}
             chosen={shown.includes(gen)}
@@ -84,9 +94,17 @@ function Rows({ children }: { children: React.ReactNode }) {
   );
 }
 
-type RowProps = { name: string; entry: Entry; colour: string; chosen: boolean; onClick: () => void };
+type RowProps = {
+  name: string;
+  entry: Entry;
+  colour: string;
+  chosen: boolean;
+  /** Shown instead of the laps and the score. */
+  result?: string;
+  onClick: () => void;
+};
 
-function Row({ name, entry, colour, chosen, onClick }: RowProps) {
+function Row({ name, entry, colour, chosen, result, onClick }: RowProps) {
   const finished = entry.drives.filter((d) => d.end === "finished").length;
   return (
     <button
@@ -101,9 +119,9 @@ function Row({ name, entry, colour, chosen, onClick }: RowProps) {
       />
       <span>{name}</span>
       <span className="text-sm text-soft">
-        finishes {finished} of {entry.drives.length} tracks
+        {result ?? `finishes ${finished} of ${entry.drives.length} tracks`}
       </span>
-      <b className="tabular-nums">{entry.score.toFixed(0)}</b>
+      {!result && <b className="tabular-nums">{entry.score.toFixed(0)}</b>}
     </button>
   );
 }

@@ -16,6 +16,42 @@ export type Drive = {
   path: PathPosition;
 };
 
+/** A drive with obstacles, and what the distance sensors measured. */
+export type ObstacleDrive = Drive & {
+  /** Free space around the car at the end. */
+  gap: number;
+  /** x and y of every obstacle. The first one stands on the road, the others beside it. */
+  obstacles: [number, number][];
+  /** First reading of this drive. Every step has one reading per zone. */
+  scan: number;
+};
+
+/** Sensors used in the obstacle drives. A zone is forward, left and direction, seen from the car. */
+export type Setup = {
+  id: "ring" | "front" | "none";
+  zones: [number, number, number][];
+  /** Angle that each zone covers. */
+  slice: number;
+  drives: ObstacleDrive[];
+};
+
+/** public/replay/obstacles.json, written by tools/build_obstacles.py. */
+export type ObstacleMeta = {
+  run: string;
+  headingStep: number;
+  steeringSteps: number;
+  readingStep: number;
+  maxRange: number;
+  obstacle: { radius: number; height: number };
+  /** Size of the packed paths. The sensor readings follow them. */
+  pathBytes: number;
+  setups: Setup[];
+};
+
+/** Ways to end a drive that are not a failure. */
+const GOOD_ENDS = ["finished", "stopped", "needless stop"];
+export const failed = (drive: Drive): boolean => !GOOD_ENDS.includes(drive.end);
+
 /** One car, with one drive on every track of its group. */
 export type Entry = { score: number; drives: Drive[] };
 export type Car = Entry & { parents: number[] };

@@ -2,7 +2,7 @@
 
 The full brief is `PLAN.md`. Read it before writing code. Its section 2 rules always apply.
 
-**Current milestone:** none running. M9, the 3D view of the web page and the ring of distance sensors are done.
+**Current milestone:** none running. M9, the 3D view of the web page the ring of distance sensors and the obstacle drives on the page are done.
 Still open from M6: training on `mps`, on the owner's Mac.
 
 ## Commands
@@ -23,6 +23,7 @@ uv run python -m ml.export runs/train-<time>/best.pt           # writes best.onn
 uv run python -m tools.obstacle_test runs/train-<time>/best.onnx --randomize   # stop test
 uv run python -m ml.evolve                                      # writes runs/evolve-<time>/
 uv run python -m tools.build_replay                             # writes web/public/replay/
+uv run python -m tools.build_obstacles runs/train-<time>/best.onnx   # obstacle drives for the page
 
 cd web && npm ci         # replay page: install
 npm run dev              # open http://localhost:3000

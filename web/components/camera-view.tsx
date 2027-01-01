@@ -6,12 +6,14 @@ import type { Replay } from "@/lib/replay.ts";
 import type { Drive } from "@/lib/types.ts";
 import { Note } from "./ui";
 
-export function CameraView({ replay, drive, time }: { replay: Replay; drive: Drive; time: number }) {
+type Props = { replay: Replay; drive: Drive; time: number; obstacles: boolean };
+
+export function CameraView({ replay, drive, time, obstacles }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
-    drawCamera(canvas.current!.getContext("2d")!, replay, drive, time);
-  }, [replay, drive, time]);
+    drawCamera(canvas.current!.getContext("2d")!, replay, drive, time, obstacles);
+  }, [replay, drive, time, obstacles]);
 
   return (
     <div>

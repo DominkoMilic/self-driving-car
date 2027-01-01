@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import type { Layers } from "@/lib/obstacles.ts";
 import type { Scene } from "@/lib/player.ts";
 import type { Replay } from "@/lib/replay.ts";
 import { Stage, type CameraMode } from "@/lib/stage.ts";
@@ -19,38 +20,43 @@ const HELP: Record<CameraMode, string> = {
 /** A longer movement of the pointer is a drag, not a click. */
 const CLICK_MOVE_PX = 5;
 
-type Props = { replay: Replay; scene: Scene; time: number; onCar?: (car: number) => void };
+type Props = {
+  replay: Replay;
+  scene: Scene;
+  time: number;
+  layers: Layers;
+  onCar?: (car: number) => void;
+};
 
-export function Track3d({ replay, scene, time, onCar }: Props) {
+export function Track3d({ replay, scene, time, layers, onCar }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const stage = useRef<Stage | null>(null);
   const pressed = useRef([0, 0]);
   const [mode, setMode] = useState<CameraMode>("free");
   const [chosen, setChosen] = useState<string | null>(null);
-  const [failed, setFailed] = useState(false);
+  const [unsupported, setUnsupported] = useState(false);
 
   // The best car comes last. Without a choice, the camera follows that one.
   const found = scene.items.findIndex((item) => !item.ghost && item.label === chosen);
   const followed = chosen && found >= 0 ? found : scene.items.length - 1;
-  const latest = useRef({ scene, time, mode, followed });
+  const latest = useRef({ scene, time, mode, followed, layers });
   useEffect(() => {
-    latest.current = { scene, time, mode, followed };
-  }, [scene, time, mode, followed]);
+    latest.current = { scene, time, mode, followed, layers };
+  }, [scene, time, mode, followed, layers]);
 
   useEffect(() => {
     let frame = 0;
     try {
       stage.current = new Stage(canvas.current!, replay);
     } catch {
-      frame = requestAnimationFrame(() => setFailed(true));
+      frame = requestAnimationFrame(() => setUnsupported(true));
       return () => cancelAnimationFrame(frame);
     }
     const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
     let last = performance.now();
     frame = requestAnimationFrame(function step(now) {
-      const { scene, time, mode, followed } = latest.current;
       const elapsed = Math.min(Math.max(now - last, 0) / 1000, 0.1);
-      stage.current!.draw(scene, time, mode, followed, still ? 0 : now / 1000, elapsed);
+      stage.current!.draw(latest.current, still ? 0 : now / 1000, elapsed);
       last = now;
       frame = requestAnimationFrame(step);
     });
@@ -76,7 +82,7 @@ export function Track3d({ replay, scene, time, onCar }: Props) {
     }
   }
 
-  if (failed) {
+  if (unsupported) {
     return <p role="alert">This browser cannot show 3D graphics. Please use the top view.</p>;
   }
   return (

@@ -1,8 +1,8 @@
 // What is shown and how playback moves on. Pure functions, used as a React reducer.
 import type { Replay } from "./replay.ts";
-import type { Car, Drive, Entry } from "./types.ts";
+import type { Car, Drive, Entry, Setup } from "./types.ts";
 
-export type Source = "evolution" | "training";
+export type Source = "evolution" | "training" | "obstacles";
 export type View = "all" | "one" | "best";
 
 export type Selection = {
@@ -69,12 +69,33 @@ const RAMP = [
 const MAX_NAMED = 12;
 const WAIT_S = 0.8;
 
-export const entriesOf = (replay: Replay, source: Source): Entry[] => replay.meta.showcase[source];
+/** Generations, training rounds, or sensor setups. */
+export function entriesOf(replay: Replay, source: Source): Entry[] {
+  return source === "obstacles" ? setupEntries(replay) : replay.meta.showcase[source];
+}
 
-/** The cars of one generation. A training round has one: the network itself. */
+/** The score of a drive with obstacles is the part of the lap that was driven. */
+const setupEntries = (replay: Replay): Entry[] =>
+  (replay.obstacles?.meta.setups ?? []).map(({ drives }) => ({
+    score: drives.reduce((sum, d) => sum + d.score, 0) / drives.length,
+    drives,
+  }));
+
+const SETUP_NAMES: Record<Setup["id"], string> = {
+  ring: "Ring of 12 sensors",
+  front: "One front sensor",
+  none: "No safety layer",
+};
+
+export function entryName(replay: Replay, source: Source, gen: number): string {
+  if (source === "obstacles") return SETUP_NAMES[replay.obstacles!.meta.setups[gen].id];
+  return `${source === "evolution" ? "Generation" : "Round"} ${gen}`;
+}
+
+/** The cars of one generation. A training round and a sensor setup have one. */
 export function carsOf(replay: Replay, source: Source, gen: number): Car[] {
   if (source === "evolution") return replay.meta.generations[gen].cars;
-  return [{ ...replay.meta.showcase.training[gen], parents: [] }];
+  return [{ ...entriesOf(replay, source)[gen], parents: [] }];
 }
 
 export const bestIndex = (cars: Entry[]): number =>
@@ -87,16 +108,16 @@ export function colourOf(gen: number, count: number): string {
   return `rgb(${mixed.join(",")})`;
 }
 
-/** Every 10th generation or every 5th training round, and the last one. */
+/** Every 10th generation or every 5th training round, and the last one. All sensor setups. */
 export function someGenerations(replay: Replay, source: Source): number[] {
   const count = entriesOf(replay, source).length;
-  const every = source === "evolution" ? 10 : 5;
+  const every = { evolution: 10, training: 5, obstacles: 1 }[source];
   return [...Array(count).keys()].filter((g) => g % every === 0 || g === count - 1);
 }
 
 /** The automatic driver's drives, one for every track that can be chosen. */
 export function expertDrives(replay: Replay, { source, view, gen }: Selection): Drive[] {
-  if (view === "best" || source === "training") return replay.meta.showcase.expert.drives;
+  if (view === "best" || source !== "evolution") return replay.meta.showcase.expert.drives;
   return replay.meta.generations[gen].expert;
 }
 
@@ -116,7 +137,7 @@ export function buildScene(replay: Replay, selection: Selection): Scene {
         drive: entries[g].drives[track],
         colour: colourOf(g, entries.length),
         strong: named,
-        label: named ? String(g) : "",
+        label: named ? (source === "obstacles" ? entryName(replay, source, g) : String(g)) : "",
         ghost: false,
       });
     }
@@ -169,6 +190,7 @@ function select(state: PlayerState, change: Partial<Selection>, keepTime = false
     next.car = 0;
     next.shown = someGenerations(replay, next.source);
     if (next.source === "training" && next.view === "all") next.view = "best";
+    if (next.source === "obstacles") next.view = "one";
   }
   const cars = carsOf(replay, next.source, next.gen);
   if (next.view === "one" && old.view !== "one" && change.car === undefined) {

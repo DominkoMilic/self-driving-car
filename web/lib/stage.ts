@@ -4,11 +4,24 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { CarSet } from "./car-set.ts";
 import { buildGround, buildTrail, disposeAll } from "./ground.ts";
+import { obstaclesOf, raysOf, type Layers } from "./obstacles.ts";
 import { CAR_COLOUR, type Scene } from "./player.ts";
 import type { Pose, Replay } from "./replay.ts";
+import { buildObstacles, RayFan } from "./sensor-view.ts";
 import { Smoke } from "./smoke.ts";
+import { failed } from "./types.ts";
 
 export type CameraMode = "free" | "follow" | "driver";
+
+export type Shown = {
+  scene: Scene;
+  /** Playback time in seconds. */
+  time: number;
+  mode: CameraMode;
+  /** Index of the scene item that the camera follows. */
+  followed: number;
+  layers: Layers;
+};
 
 const MAX_PIXEL_RATIO = 2;
 const FREE_FOV = 38;
@@ -37,6 +50,8 @@ export class Stage {
   private trails: THREE.Mesh[] = [];
   private labels: (THREE.Sprite | null)[] = [];
   private smoke: Smoke | null = null;
+  private obstacles = new THREE.Group();
+  private rays: RayFan | null = null;
   private poses: Pose[] = [];
 
   private mode: CameraMode | null = null;
@@ -72,12 +87,17 @@ export class Stage {
     this.controls.maxDistance = 16;
   }
 
-  /** Draws one picture. `clock` and `elapsed` are real seconds, `time` is playback time. */
-  draw(scene: Scene, time: number, mode: CameraMode, followed: number, clock: number, elapsed: number): void {
+  /** Draws one picture. `clock` and `elapsed` are real seconds. */
+  draw({ scene, time, mode, followed, layers }: Shown, clock: number, elapsed: number): void {
     this.resize();
     if (scene !== this.scene) this.build(scene);
     this.poses = scene.items.map(({ drive }) => this.replay.pose(drive, time));
     this.placeCars(scene, mode, followed, clock);
+    this.obstacles.visible = layers.obstacles;
+    this.rays!.visible = layers.rays;
+    if (layers.rays) {
+      this.rays!.update(scene.items.flatMap(({ drive }) => raysOf(this.replay, drive, time)));
+    }
     this.moveCamera(mode, followed, elapsed);
     this.placeLabels(mode, followed);
     this.renderer.render(this.world, this.camera);
@@ -105,6 +125,12 @@ export class Stage {
     this.smoke = new Smoke(scene.items.length);
     this.content.add(this.solid, this.faint, this.smoke);
 
+    const size = this.replay.obstacles?.meta.obstacle ?? { radius: 0, height: 0 };
+    this.obstacles = buildObstacles(obstaclesOf(this.replay, scene), size.radius, size.height);
+    const zones = scene.items.map(({ drive }) => this.replay.setupOf(drive)?.zones.length ?? 0);
+    this.rays = new RayFan(zones.reduce((sum, n) => sum + n, 0));
+    this.content.add(this.obstacles, this.rays);
+
     for (const item of scene.items) {
       const colour = item.colour === CAR_COLOUR ? WHITE : item.colour;
       const [width, opacity] = item.strong ? [0.022, 0.85] : [0.012, 0.45];
@@ -122,7 +148,7 @@ export class Stage {
     const smoking: Pose[] = [];
     scene.items.forEach((item, i) => {
       const pose = this.poses[i];
-      const crashed = pose.done && item.drive.end !== "finished";
+      const crashed = pose.done && failed(item.drive);
       const overlaps =
         main !== undefined && i !== followed && Math.hypot(pose.x - main.x, pose.y - main.y) < OVERLAP_M;
       const [shown, other] =

@@ -1,6 +1,8 @@
+import { obstaclesOf, OBSTACLE_COLOUR, rayColour, raysOf, type Layers } from "./obstacles.ts";
 import type { Scene, SceneItem } from "./player.ts";
 import type { Replay } from "./replay.ts";
 import { fillPieces, trackShape, type Point, type Square } from "./track.ts";
+import { failed } from "./types.ts";
 
 const FLOOR = "#505354";
 const LINES = "#f2f2f2";
@@ -45,11 +47,38 @@ export function drawMap(
   scene: Scene,
   time: number,
   pixel: number,
+  layers: Layers,
 ): void {
   const { bounds } = trackShape(replay.meta.tracks[scene.track], replay.meta.road);
   g.drawImage(trackImage(replay, scene.track, g.canvas.width), 0, 0);
+  if (layers.rays) drawRays(g, replay, bounds, scene, time);
+  if (layers.obstacles) drawObstacles(g, replay, bounds, scene);
   for (const item of scene.items) drawCar(g, replay, bounds, item, time, pixel);
   drawLabels(g, replay, bounds, scene.items, time, pixel);
+}
+
+function drawRays(
+  g: CanvasRenderingContext2D, replay: Replay, view: Square, scene: Scene, time: number,
+): void {
+  for (const { drive } of scene.items) {
+    for (const { corners, near } of raysOf(replay, drive, time)) {
+      const [red, green, blue, alpha] = rayColour(near);
+      g.fillStyle = `rgb(${[red, green, blue].map((v) => Math.round(255 * v)).join(" ")} / ${alpha})`;
+      fillPieces(g, [corners.map(([x, y]) => toCanvas(view, g.canvas.width, x, y))]);
+    }
+  }
+}
+
+function drawObstacles(
+  g: CanvasRenderingContext2D, replay: Replay, view: Square, scene: Scene,
+): void {
+  const radius = ((replay.obstacles?.meta.obstacle.radius ?? 0) / view.size) * g.canvas.width;
+  g.fillStyle = OBSTACLE_COLOUR;
+  for (const [x, y] of obstaclesOf(replay, scene)) {
+    g.beginPath();
+    g.arc(...toCanvas(view, g.canvas.width, x, y), radius, 0, 2 * Math.PI);
+    g.fill();
+  }
 }
 
 function drawCar(
@@ -62,7 +91,7 @@ function drawCar(
 ): void {
   const path = replay.path(drive);
   const pose = replay.pose(drive, time);
-  const crashed = pose.done && drive.end !== "finished";
+  const crashed = pose.done && failed(drive);
   const place = (x: number, y: number) => toCanvas(view, g.canvas.width, x, y);
   const [x, y] = place(pose.x, pose.y);
   const size = (strong ? 11 : 8) * pixel;

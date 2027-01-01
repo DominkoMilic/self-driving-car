@@ -69,6 +69,13 @@ def straightest_place(track: Track, direction: int) -> float:
     return float(min(places, key=lambda p: bend_rad(track, p, direction)))
 
 
+def obstacle_beside(track: Track, progress_m: float, side: int) -> Obstacle:
+    """An obstacle next to the road. `side` is 1 for the inside of the track, -1 for the outside."""
+    x, y, heading = track.pose_at(progress_m)
+    aside = side * (track.road_width_m / 2 + BESIDE_ROAD_M + Obstacle.radius_m)
+    return Obstacle(x - aside * math.sin(heading), y + aside * math.cos(heading))
+
+
 def run(
     index: int, weights: str, randomized: bool, where: str, safe: bool, front_only: bool
 ) -> Stop:
@@ -82,12 +89,10 @@ def run(
         place = straightest_place(world.track, direction)
     else:
         place = np.random.default_rng(seed).uniform(0.0, world.track.length_m)
-    x, y, heading = world.track.pose_at(place)
-    obstacle = Obstacle(x, y)
     if where == "beside":  # on the inside of the track for half of the runs
-        aside = world.track.road_width_m / 2 + BESIDE_ROAD_M + obstacle.radius_m
-        aside *= 1 if index % 4 < 2 else -1
-        obstacle = Obstacle(x - aside * math.sin(heading), y + aside * math.cos(heading))
+        obstacle = obstacle_beside(world.track, place, 1 if index % 4 < 2 else -1)
+    else:
+        obstacle = Obstacle(*world.track.pose_at(place)[:2])
     world.obstacles.append(obstacle)
     world.reset(progress_m=place - direction * APPROACH_M, direction=direction)
 

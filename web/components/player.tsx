@@ -3,16 +3,18 @@
 import dynamic from "next/dynamic";
 import { useEffect, useMemo, useReducer, useState, type Dispatch } from "react";
 import {
-  bestIndex, buildScene, carsOf, entriesOf, initialState, reducer,
+  bestIndex, buildScene, carsOf, entriesOf, entryName, initialState, reducer,
   type Action, type Scene, type Selection, type Source, type View,
 } from "@/lib/player.ts";
+import type { Layers } from "@/lib/obstacles.ts";
 import type { Replay } from "@/lib/replay.ts";
+import type { Drive, ObstacleDrive } from "@/lib/types.ts";
 import { CameraView } from "./camera-view";
 import { EntryList } from "./entry-list";
 import { ScoreChart } from "./score-chart";
 import { TrackMap } from "./track-map";
 import { Transport } from "./transport";
-import { Band, Button, Choice, Facts, Note, Select } from "./ui";
+import { Band, Button, Checkbox, Choice, Facts, Note, Select } from "./ui";
 
 /** Loaded only when it is opened, because the 3D library is large. */
 const Track3d = dynamic(() => import("./track-3d").then((m) => m.Track3d), {
@@ -28,6 +30,7 @@ const DISPLAYS: { value: Display; label: string }[] = [
 const SOURCES: { value: Source; label: string }[] = [
   { value: "evolution", label: "Evolution" },
   { value: "training", label: "Copying a good driver" },
+  { value: "obstacles", label: "Avoiding obstacles" },
 ];
 const VIEWS: Record<Source, { value: View; label: string }[]> = {
   evolution: [
@@ -39,7 +42,20 @@ const VIEWS: Record<Source, { value: View; label: string }[]> = {
     { value: "one", label: "One round" },
     { value: "best", label: "All rounds together" },
   ],
+  obstacles: [
+    { value: "one", label: "One setup" },
+    { value: "best", label: "All setups together" },
+  ],
 };
+const UNITS: Record<Source, string> = { evolution: "Generation", training: "Round", obstacles: "Setup" };
+const ENDS: Record<string, string> = {
+  finished: "Finished the lap",
+  stopped: "Stopped before the obstacle on the road",
+  "needless stop": "Stopped for an obstacle beside the road, although the way was free",
+  hit: "Hit an obstacle",
+};
+const endText = (drive: Drive) => ENDS[drive.end] ?? "Left the road";
+
 /** Longest step of the playback, so that it does not jump after the tab was hidden. */
 const MAX_STEP_S = 0.1;
 
@@ -50,7 +66,8 @@ export function Player({ replay }: { replay: Replay }) {
   const { selection, time, playing } = state;
   const { source, view, gen, car, track } = selection;
   const scene = useMemo(() => buildScene(replay, selection), [replay, selection]);
-  const unit = source === "evolution" ? "Generation" : "Round";
+  const [layers, setLayers] = useState<Layers>({ obstacles: true, rays: true });
+  const unit = UNITS[source];
 
   useEffect(() => {
     if (!matchMedia("(prefers-reduced-motion: reduce)").matches) dispatch({ type: "play", playing: true });
@@ -101,7 +118,9 @@ export function Player({ replay }: { replay: Replay }) {
             />
           </div>
           <p className="mt-2.5 max-w-[75ch]">
-            {source === "evolution"
+            {source === "obstacles"
+              ? "The finished network drives one lap. Obstacles beside the road must be passed, and one stands on the road, where the car must stop. The network only steers. Stopping is the job of the safety layer, which uses the distance sensors."
+              : source === "evolution"
               ? `${replay.meta.stats.length} generations of ${replay.meta.generations[0].cars.length} cars. Generation 0 has random networks, so nearly all of its cars leave the road and only a few get lucky. The best cars of each generation breed the next one. They only see through their camera.`
               : "One network learns by copying the automatic driver from 20,000 camera images. After every round of training it drives by itself, using only its camera."}
           </p>
@@ -117,6 +136,20 @@ export function Player({ replay }: { replay: Replay }) {
               onChange={(value) => dispatch({ type: "select", change: { view: value } })}
             />
             <Choice label="Display" options={DISPLAYS} value={display} onChange={setDisplay} />
+            {source === "obstacles" && (
+              <div className="flex gap-x-5">
+                <Checkbox
+                  label="Sensor rays"
+                  checked={layers.rays}
+                  onChange={(rays) => setLayers({ ...layers, rays })}
+                />
+                <Checkbox
+                  label="Obstacles"
+                  checked={layers.obstacles}
+                  onChange={(obstacles) => setLayers({ ...layers, obstacles })}
+                />
+              </div>
+            )}
           </div>
           <div className="mt-3.5 mb-8 grid grid-cols-1 gap-5 md:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)]">
             <div className="min-w-0">
@@ -124,6 +157,7 @@ export function Player({ replay }: { replay: Replay }) {
                 replay={replay}
                 scene={scene}
                 time={time}
+                layers={layers}
                 onCar={view === "all" ? openCar : undefined}
               />
               <Status replay={replay} scene={scene} time={time} view={view} />
@@ -132,15 +166,27 @@ export function Player({ replay }: { replay: Replay }) {
             <aside className="flex min-w-0 flex-col gap-3.5">
               {view !== "best" && <Picker replay={replay} selection={selection} unit={unit} dispatch={dispatch} />}
               {view === "one" && (
-                <CameraView replay={replay} drive={carsOf(replay, source, gen)[car].drives[track]} time={time} />
+                <CameraView
+                  replay={replay}
+                  drive={carsOf(replay, source, gen)[car].drives[track]}
+                  time={time}
+                  obstacles={layers.obstacles}
+                />
               )}
               <Details replay={replay} selection={selection} dispatch={dispatch} />
               <EntryList replay={replay} selection={selection} dispatch={dispatch} />
             </aside>
           </div>
-          <ScoreChart replay={replay} source={source} gen={gen} dispatch={dispatch} />
+          {source === "obstacles" ? (
+            <Note>
+              The coloured slices show what the sensors measured: blue means nothing within 2 m, and
+              yellow to red means something is near. Switch them off for a cleaner picture.
+            </Note>
+          ) : (
+            <ScoreChart replay={replay} source={source} gen={gen} dispatch={dispatch} />
+          )}
           <Note>
-            Recorded runs: {replay.meta.runs.join(" and ")}. The page only plays back what the Python
+            Recorded runs: {[...replay.meta.runs, replay.obstacles?.meta.run].filter(Boolean).join(", ")}. The page only plays back what the Python
             simulator saved.
           </Note>
         </Band>
@@ -150,15 +196,23 @@ export function Player({ replay }: { replay: Replay }) {
 }
 
 function Status({ replay, scene, time, view }: { replay: Replay; scene: Scene; time: number; view: View }) {
-  const count = { driving: 0, finished: 0, crashed: 0 };
+  const count = { driving: 0, finished: 0, stopped: 0, hit: 0, crashed: 0 };
+  let one = "";
+  let withObstacles = false;
   for (const { drive, ghost } of scene.items) {
     if (ghost) continue;
-    if (time < replay.duration(drive) - 1e-6) count.driving++;
+    withObstacles ||= replay.setupOf(drive) !== undefined;
+    const driving = time < replay.duration(drive) - 1e-6;
+    one = driving ? "Driving" : endText(drive);
+    if (driving) count.driving++;
     else if (drive.end === "finished") count.finished++;
+    else if (drive.end === "stopped" || drive.end === "needless stop") count.stopped++;
+    else if (drive.end === "hit") count.hit++;
     else count.crashed++;
   }
-  const one = count.driving ? "Driving" : count.finished ? "Finished the lap" : "Left the road";
-  const many = `${count.driving} driving, ${count.finished} finished the lap, ${count.crashed} left the road`;
+  const many = withObstacles
+    ? `${count.driving} driving, ${count.stopped} stopped, ${count.hit} hit an obstacle`
+    : `${count.driving} driving, ${count.finished} finished the lap, ${count.crashed} left the road`;
   return (
     <p id="status" className="min-h-9 pt-2 font-medium">
       {view === "one" ? one : many}
@@ -181,7 +235,7 @@ function Picker({ replay, selection, unit, dispatch }: PanelProps & { unit: stri
       <Select id="gen" label={unit} value={gen} onChange={(e) => go(Number(e.target.value))}>
         {[...Array(count).keys()].map((g) => (
           <option key={g} value={g}>
-            {g}
+            {source === "obstacles" ? entryName(replay, source, g) : g}
           </option>
         ))}
       </Select>
@@ -194,6 +248,34 @@ function Picker({ replay, selection, unit, dispatch }: PanelProps & { unit: stri
 
 function Details({ replay, selection, dispatch }: PanelProps) {
   const { source, view, gen, track } = selection;
+  if (source === "obstacles") {
+    const entries = entriesOf(replay, source);
+    if (view === "best") {
+      return (
+        <dl className="flex flex-col gap-2">
+          {selection.shown.map((g) => (
+            <div key={g}>
+              <dt className="text-sm text-soft">{entryName(replay, source, g)}</dt>
+              <dd className="font-semibold">{endText(entries[g].drives[track])}</dd>
+            </div>
+          ))}
+        </dl>
+      );
+    }
+    const drive = entries[gen].drives[track] as ObstacleDrive;
+    return (
+      <>
+        <Facts
+          facts={[
+            ["Driven", `${drive.distance.toFixed(1)} m`],
+            ["Free space at the end", `${(drive.gap * 100).toFixed(0)} cm`],
+            ["Correct stops", `${entries[gen].drives.filter((d) => d.end === "stopped").length} of ${entries[gen].drives.length}`],
+          ]}
+        />
+        <p className="font-medium">On this track: {endText(drive)}</p>
+      </>
+    );
+  }
   if (view === "best") {
     const entries = entriesOf(replay, source);
     const drives = selection.shown.map((g) => entries[g].drives[track]);

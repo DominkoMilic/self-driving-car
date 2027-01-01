@@ -603,5 +603,26 @@ place must be assumed. Sensors that measure several zones separately solve this:
   Nothing was chosen or bought.
 - The corners of the body stick out of the ellipse. There, the free space is up to 6 cm less than
   the reading. The path check accounts for this, but code for parking must do so too.
+- **Thin objects can be missed.** The sensors start at different places on the ellipse, so there are
+  narrow strips between them that none covers. Objects 6 cm wide or more were seen in all 360
+  directions at 0.5, 1 and 1.5 m. A 5 cm object was missed in 4 to 8 of them. Sensors whose views
+  overlap would fix this.
 - Sensors have no noise, and obstacles do not move. Only the path ahead is checked, because the car
   cannot drive backwards yet.
+
+### Obstacle drives on the web page (2027-01-01)
+
+A third section, "Avoiding obstacles", plays back one lap on each of the 5 showcase tracks with five
+obstacles beside the road and one on it. `tools/build_obstacles.py` records the drives and the sensor
+readings (14 kB). The sensor rays and the obstacles can be switched off separately. They are shown in
+the top view and in 3D, the obstacles also in the camera view.
+
+| Setup (network `m8-small`, normal conditions) | Result on the 5 tracks |
+|---|---|
+| Ring of 12 sensors | 5 correct stops |
+| One front sensor | 1 correct stop, 4 needless stops for obstacles beside the road |
+| No safety layer | 5 hits |
+
+Obstacles are placed by fixed random seeds, and the first recording was kept. A test compares every
+7th step of the drawn rays with the obstacle positions. Used on desktop and phone sizes in Chromium
+without errors.

@@ -1,4 +1,4 @@
-import type { Drive, Meta } from "./types.ts";
+import type { Drive, Meta, ObstacleDrive, ObstacleMeta, Setup } from "./types.ts";
 
 export type Path = {
   count: number;
@@ -17,23 +17,51 @@ export type Pose = {
   done: boolean;
 };
 
+/** The drives with obstacles, which are saved in files of their own. */
+export type ObstacleRuns = { meta: ObstacleMeta; bytes: Uint8Array };
+
 /** The recorded drives. Nothing is simulated here, only read back. */
 export class Replay {
   readonly meta: Meta;
   private readonly steps: Int8Array;
-  private readonly paths = new Map<number, Path>();
+  readonly obstacles: ObstacleRuns | null;
+  private readonly obstacleSteps: Int8Array;
+  private readonly setups = new Map<Drive, Setup>();
+  private readonly paths = new Map<Drive, Path>();
 
-  constructor(meta: Meta, steps: Int8Array) {
+  constructor(meta: Meta, steps: Int8Array, obstacles: ObstacleRuns | null = null) {
     this.meta = meta;
     this.steps = steps;
+    this.obstacles = obstacles;
+    this.obstacleSteps = new Int8Array(
+      obstacles?.bytes.slice(0, obstacles.meta.pathBytes).buffer ?? new ArrayBuffer(0),
+    );
+    for (const setup of obstacles?.meta.setups ?? []) {
+      for (const drive of setup.drives) this.setups.set(drive, setup);
+    }
+  }
+
+  /** The sensors of a drive with obstacles. */
+  setupOf(drive: Drive): Setup | undefined {
+    return this.setups.get(drive);
+  }
+
+  /** Distances in metres that the sensors measured at a step, one for every zone. */
+  readings(drive: ObstacleDrive, step: number): number[] {
+    const count = this.setups.get(drive)?.zones.length ?? 0;
+    if (!this.obstacles) return [];
+    const { meta, bytes } = this.obstacles;
+    const first = meta.pathBytes + drive.scan + step * count;
+    return [...bytes.subarray(first, first + count)].map((v) => v * meta.readingStep);
   }
 
   /** Unpacks one path. See class Steps in tools/build_replay.py for the format. */
   path(drive: Drive): Path {
     const [first, count, x0, y0, heading0] = drive.path;
-    const known = this.paths.get(first);
+    const known = this.paths.get(drive);
     if (known) return known;
-    const { steps, meta } = this;
+    const { meta } = this;
+    const steps = this.setups.has(drive) ? this.obstacleSteps : this.steps;
     const column = steps.length / 4;
     const path: Path = {
       count,
@@ -54,7 +82,7 @@ export class Replay {
       path.heading[i] = heading * meta.headingStep;
       path.steering[i] = steps[3 * column + at] / meta.steeringSteps;
     }
-    this.paths.set(first, path);
+    this.paths.set(drive, path);
     return path;
   }
 
@@ -90,7 +118,14 @@ export async function loadReplay(base = "/replay"): Promise<Replay> {
   if (typeof DecompressionStream === "undefined") {
     throw new Error("This browser is too old to open the recorded drives.");
   }
-  const [meta, packed] = await Promise.all([get(`${base}/meta.json`), get(`${base}/steps.bin`)]);
-  const steps = new Response(packed.body!.pipeThrough(new DecompressionStream("gzip")));
-  return new Replay(await meta.json(), new Int8Array(await steps.arrayBuffer()));
+  const unpack = async (name: string) => {
+    const packed = (await get(`${base}/${name}.bin`)).body!;
+    return new Response(packed.pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
+  };
+  const read = async (name: string) => (await get(`${base}/${name}.json`)).json();
+  const [meta, steps, obstacleMeta, obstacleBytes] = await Promise.all([
+    read("meta"), unpack("steps"), read("obstacles"), unpack("obstacles"),
+  ]);
+  const obstacles = { meta: obstacleMeta, bytes: new Uint8Array(obstacleBytes) };
+  return new Replay(meta, new Int8Array(steps), obstacles);
 }
