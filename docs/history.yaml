@@ -53,7 +53,7 @@ steps:
     log: "M9C Reliability: how often the cars really fail, and the guard"
     tried: The owner's rules are no touch in 3,000 lots, and at most 1 in 100 not parked. A guard stops the car before it can touch anything, and the car finds its space more exactly by looking at the parked cars.
     found: Since the guard was finished, no car has touched anything. Sideways is still below the rule.
-    runs: [guard-forwards, guard-sideways, tune-sideways, hard-sideways, hard-forwards]
+    runs: [guard-forwards, guard-sideways, tune-sideways, hard-sideways, hard-forwards, hard-backwards]
 
 runs:
   m6:
@@ -197,6 +197,13 @@ runs:
     from: guard-forwards
     goal: The same practice as for sideways, in the lots where many cars failed.
     result: Nearly all of the failures are gone. It now parks more reliably than the rule asks for in this test.
+    status: finished
+  hard-backwards:
+    run: park-backwards-errors-20270101-202227
+    title: Backwards in hard lots
+    from: errors-backwards
+    goal: The same practice as for the other two ways. It is also the first time that backwards practises with the guard.
+    result: It was already reliable and got a little better. Every car that parked did so at the first try.
     status: finished
 
 false_starts:

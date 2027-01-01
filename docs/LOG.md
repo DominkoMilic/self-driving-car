@@ -960,3 +960,15 @@ tries, without refusing:
 | Practised in hard lots | **998** | 0 |
 
 992 parked at the first try. The other two stood partly outside the lines.
+
+### Backwards: practice in hard lots
+
+Run `park-backwards-errors-20270101-202227`, started from the car that evolved without the guard, 50 generations
+with the settings of `configs/tune_parking.yaml`, no touches. Chosen and tested like forwards:
+
+| Backwards | Parked | Touched a car |
+|---|---|---|
+| Before | 995 | 0 |
+| Practised in hard lots | **998** | 0 |
+
+All of them parked at the first try. The other two stood partly outside the lines. A difference of 3 in 1,000 can be chance.
