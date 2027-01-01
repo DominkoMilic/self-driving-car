@@ -245,7 +245,7 @@ Moving to the real car still waits for the owner's decision (rule 8).
 | Parameters | 252,219 | 252,219 |
 | Overfits 100 images | yes | yes, mean absolute error 0.240 to 0.001 |
 | Beats both baselines | clearly | yes, 14 times lower mean absolute error |
-| Training runs on `mps` | yes | **not measured**, needs the owner's Mac |
+| Training runs on `mps` | yes | yes, on the owner's Mac (2027-01-01) |
 
 An epoch took about 30 s. Training stopped by itself after 8 epochs without improvement. A test
 shows that an interrupted and resumed run gives exactly the same weights as a full one.
@@ -265,6 +265,10 @@ the speed. It affects the first moments after a start. M7 will show whether it m
 **Validation loss is below training loss** because training loss is averaged while the network
 is still changing during the epoch, and the two sets are different tracks. All validation tracks
 are separate from the training tracks, which the loader checks.
+
+**On the owner's Mac** (`mps`, run `train-20270101-230925`, same settings, data generated there): best epoch 16,
+validation error 0.0141, against 0.2073 for both baselines. Before the first training step all errors were the same as
+here, so the images and the starting weights are too. An epoch took about 9 seconds, here on the processor about 29.
 
 **Decisions**
 - Not given in PLAN.md and not tuned: Huber delta 0.1, weight decay 0.01, patience 8, at most 60
