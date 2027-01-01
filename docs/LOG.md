@@ -805,3 +805,32 @@ In the two final lots where it did not park, it touched a parked car. Parking to
 
 **Limits:** the same as for the other ways. This is one run with one seed and a change in the middle, so
 it is open how reliably a new run from the start gets there.
+
+## M9C Reliability: how often the cars really fail, and the guard (2027-01-01)
+
+50 lots say little about safety. On 2,000 new lots each (seeds 12,000-13,999, no guard):
+
+| Car | Parked | Touched a car |
+|---|---|---|
+| Forwards | 2,000 | 0 |
+| Backwards | 1,998 | 0 |
+| Sideways | 1,971 | **13** |
+| Forwards with real-car errors, evolved with them | 1,926 | 0 |
+| Backwards with real-car errors, evolved without | 1,149 | 25 |
+| Sideways with real-car errors, evolved without | 866 | 145 |
+
+The owner then set rules for reliability (PLAN.md, M9C) and had the idea to refuse tight spaces.
+
+**The guard** (`car/parking_guard.py`) lowers the speed so that the car can always stop 1.5 cm before
+anything it could reach. Random networks, which drive wildly, found four mistakes in the first versions:
+- The sensors have blind spots at the corners and between the front sensors. So close things are
+  remembered, and only forgotten when the car has driven on.
+- The wheels still follow older commands. So all angles they may have are checked.
+- The car rolls on after a command to stop, and may be faster than told. Both are counted.
+- New steering while rolling changes the way that was checked. So the old steering is held if needed.
+
+Result: 9,000 drives of random networks with real-car errors, 3,000 for each way: **0 touched anything**.
+The old cars park less often with the guard, above all sideways, so they must evolve with it.
+
+**Limits:** parked cars that stand still, perfect knowledge of how far the car has driven, and sensors
+with 1 cm noise that never fail. None of this was measured on a real car.
