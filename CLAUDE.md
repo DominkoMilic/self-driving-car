@@ -2,7 +2,7 @@
 
 The full brief is `PLAN.md`. Read it before writing code. Its section 2 rules always apply.
 
-**Current milestone:** none running. M9, the 3D view of the web page the ring of distance sensors and the obstacle drives on the page are done.
+**Current milestone:** M9A (surround sensing), then M9B (backwards) and M9C (parking).
 Still open from M6: training on `mps`, on the owner's Mac.
 
 ## Commands
