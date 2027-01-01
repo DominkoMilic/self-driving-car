@@ -521,8 +521,8 @@ On the validation tracks the paths of both versions differ by at most 0.2 mm.
 - An emergency stop in the very first step crashed the driving test. A new test found it. Fixed.
 - `test_dagger_lets_the_network_drive_and_records_what_the_expert_would_do`, from M8, sometimes
   fails. It uses an untrained network with random weights and expects it to steer less than 0.2. In
-  4 of 24 tries the network steered up to 0.225. The code is correct, the test needs a fixed seed.
-  Not changed yet, because changing a test needs the owner's approval.
+  4 of 24 tries the network steered up to 0.225. The code is correct. With the owner's approval
+  the test now uses a fixed seed. What it checks is unchanged.
 
 **Decisions**
 - **Braking value:** the simulated car slows down exponentially and needs `speed * 0.25 s` to stop,
