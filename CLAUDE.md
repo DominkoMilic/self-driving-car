@@ -6,7 +6,6 @@ The full brief is `PLAN.md`. Read it before writing code. Its section 2 rules al
 reliable: 0 touches and at most 1 in 100 not parked in 3,000 new lots, with the errors of a real car.
 M9D (project history on the web page) is built, waiting for the owner check.
 Still open in M9C: the tuning runs for all three ways, that large test, and one car for all ways.
-Still open from M6: training on `mps`, on the owner's Mac.
 
 ## Commands
 
