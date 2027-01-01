@@ -36,6 +36,7 @@ from car.config import (
     load_config,
 )
 from car.parking_guard import ParkingGuard
+from car.second_try import SecondTry
 from car.space_finder import SpaceFinder
 from ml.shortest_way import shortest_way_m
 from sim.parking import CAR_MIDDLE_M, SEEN_M, Errors, Lot, ParkingBatch, told_spaces
@@ -71,6 +72,7 @@ class ParkingRun:
     first_turn: Place | None = None
     last_turn: Place | None = None
     from_turn_m: float = 0.0
+    tries: int = 1
 
     @property
     def off_goal_m(self) -> float:
@@ -152,11 +154,15 @@ def park_all(
     errors: Errors | None = None,
     guard: ParkingGuardConfig | None = None,
     finder: SpaceFinderConfig | None = None,
+    tries: int = 1,
 ) -> list[ParkingRun]:
     """Row i of the weights drives in lot i, until it has parked, hits something or runs late.
 
     With a `guard`, it cannot drive faster than car/parking_guard.py allows. With a `finder` too, it
     corrects its wrong idea of where the space is, see car/space_finder.py.
+
+    With more `tries`, a car that is stuck or late drives back and tries again. The time limit holds
+    for every try.
     """
     car = car or load_config(CarConfig, CONFIG_DIR / "car.yaml")
     ring = ring or load_config(DistanceRingConfig, CONFIG_DIR / "distance_ring.yaml")
@@ -189,7 +195,11 @@ def park_all(
     first_goal = world.goal_in_car_frame()
     first = distance_to_goal(first_goal)
     log: dict[str, list[np.ndarray]] = {k: [] for k in ("x", "y", "heading", "steering", "spaces")}
-    for step in range(round(config.time_limit_s * car.control_rate_hz)):
+    limit = round(config.time_limit_s * car.control_rate_hz)
+    again = SecondTry(count, limit)
+    tried = np.ones(count, dtype=int)
+    began = np.zeros(count, dtype=int)  # the step in which the last try, or the way back, began
+    for step in range(limit * (2 * tries - 1)):
         if not moving.any():
             break
         if guarding:
@@ -216,9 +226,10 @@ def park_all(
         goal = world.goal_in_car_frame(believed=True)
         inputs = network_inputs(spaces, steering, speed, goal, turned, side)
         mirrored, speed = commands(weights, inputs, hidden, move)
-        steering = -side * mirrored
+        steering, speed = again.commands(-side * mirrored, speed)
         if guarding:
             steering, speed = guarding.limit(readings, steering, np.where(moving, speed, 0.0))
+        again.remember(steering, speed, moving)
         for name, value in zip(
             log, (world.x, world.y, world.heading, steering, spaces), strict=True
         ):
@@ -238,10 +249,23 @@ def park_all(
             ("hit", world.hit),
             ("parked", world.parked),
             ("left", distance > first + AWAY_M),
-            ("stuck", still >= STUCK_S * car.control_rate_hz),
         ):
             ends[moving & now] = end
             moving = moving & ~now
+        ready = again.arrived(still > 0) & moving
+        move, direction = np.where(ready, 0, move), np.where(ready, 0.0, direction)
+        began, still = np.where(ready, step + 1, began), np.where(ready, 0, still)
+        tried += ready
+        for end, now in (
+            ("stuck", still >= STUCK_S * car.control_rate_hz),
+            ("time limit", step + 1 - began >= limit),
+        ):
+            failed = moving & now
+            more = failed & (tried < tries) & ~again.going_back
+            again.start(more)
+            began, still = np.where(more, step + 1, began), np.where(more, 0, still)
+            ends[failed & ~more] = end
+            moving = moving & ~(failed & ~more)
     last_goal, last_turn = world.goal_in_car_frame(), world.in_car_frame(turns)
     columns = {k: np.array(v) for k, v in log.items()}
     return [
@@ -254,6 +278,7 @@ def park_all(
             first_turn=None if first_been_there[i] else tuple(float(v[i]) for v in first_turn),
             last_turn=None if been_there[i] else tuple(float(v[i]) for v in last_turn),
             from_turn_m=lots[i].from_turn_m,
+            tries=int(tried[i]),
         )
         for i in range(count)
     ]

@@ -61,6 +61,7 @@ class Setting:
     errors: bool = False
     guard: bool = False  # car/parking_guard.py
     finder: bool = False  # car/space_finder.py, only useful with errors
+    tries: int = 1  # car/second_try.py. Evolution only looks at the first
 
 
 PERFECT = Setting()
@@ -115,6 +116,7 @@ def _drive(
         errors=random_errors(seeds, ranges, np.array(own)) if setting.errors else None,
         guard=guard if setting.guard else None,
         finder=finder if setting.finder else None,
+        tries=setting.tries,
     )
 
 

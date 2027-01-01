@@ -834,3 +834,24 @@ The old cars park less often with the guard, above all sideways, so they must ev
 
 **Limits:** parked cars that stand still, perfect knowledge of how far the car has driven, and sensors
 with 1 cm noise that never fail. None of this was measured on a real car.
+
+## M9C Reliability: finding the space and trying again (2027-01-01)
+
+**Finding the space** (`car/space_finder.py`). With up to 3 cm error in where the space is, even a perfect
+driver ends completely inside a sideways space in only 85% of lots. The car now corrects this error with
+the parked cars that it sees along the row. Sideways, the error along the lane falls from 2.8 cm to 1.0 cm
+(not exceeded in 90% of 400 lots). Slanted spaces improve less, as the corners of slanted cars are hard to
+measure, but those spaces have more room. The painted lines cannot be seen with distance sensors.
+
+**Trying again** (`car/second_try.py`). A car that is stuck drives back the way it came and tries again.
+
+Forwards, with real-car errors and the guard, the same 1,000 new lots (seeds 30,000-30,999):
+
+| Forwards | Parked | Touched a car |
+|---|---|---|
+| Guard only | 959 | 0 |
+| and finding the space | 982 | 0 |
+| and up to three tries | **989** | 0 |
+
+The rule is 990 of 1,000 on 3,000 lots, so this is not enough yet. The car had not evolved with the new
+parts. These lots were used to compare versions, so the final test needs other ones.
