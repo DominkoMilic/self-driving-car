@@ -1,0 +1,5 @@
+# Assumed values for a small distance sensor on the front bumper. Measure in M11.
+forward_offset_m: 0.22     # ahead of the rear axle
+max_range_m: 2.0           # also the reading when nothing is in range
+beam_deg: 20.0             # full width of the cone
+rays: 5

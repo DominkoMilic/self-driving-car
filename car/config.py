@@ -88,6 +88,14 @@ class RandomizeConfig:
 
 
 @dataclass(frozen=True)
+class DistanceSensorConfig:
+    forward_offset_m: float
+    max_range_m: float
+    beam_rad: float
+    rays: int
+
+
+@dataclass(frozen=True)
 class SafetyConfig:
     max_speed_mps: float
     max_steering_rate_per_s: float
