@@ -255,3 +255,14 @@ def test_errors_change_the_car_but_not_where_the_space_really_is() -> None:
     driven = world.x - begin
     assert driven[1] == pytest.approx(driven[0] / 2, rel=0.02)
     assert world.heading[2] > world.heading[0] + 0.05
+
+
+def test_easy_lots_never_start_far_out() -> None:
+    """Parking backwards first needs driving forwards only when the car starts early on its way."""
+
+    def starts(difficulty: float) -> np.ndarray:
+        lots = [generate_lot(seed, "backwards", CONFIG, difficulty) for seed in range(200)]
+        return np.array([lot.start[0] for lot in lots])
+
+    assert starts(0.3).min() > 0
+    assert starts(0.6).min() > starts(1.0).max()

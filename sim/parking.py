@@ -112,7 +112,9 @@ def generate_lot(seed: int, way: str, config: ParkingConfig, difficulty: float =
     )
     before = pick(config.start_before_m)
     aside, turn = around(config.start_aside_m), around(config.start_turn_rad)
-    share = difficulty ** rng.uniform(0, 2)
+    # Never farther out than the difficulty. Otherwise most starts are easy and a few are not, and
+    # the lots get harder although the cars never learned the hard part.
+    share = difficulty ** rng.uniform(1, 2)
     spare = max(length / 2 - CAR_HALF_LENGTH_M - 0.01, 0.0)
     x, y, heading = _on_the_way_in(goal, way, before, share, spare)
     start = (x, y + share * aside, heading + share * turn)

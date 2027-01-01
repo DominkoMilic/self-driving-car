@@ -102,6 +102,25 @@ def test_score_rewards_what_we_want() -> None:
     assert points("time limit", 1.0) < 1 and points("time limit", 5.0) < 1  # not moving, or away
 
 
+def test_driving_past_the_space_is_progress_for_parking_backwards() -> None:
+    lot = next(
+        lot
+        for seed in range(20)
+        if (lot := generate_lot(seed, "backwards", PARKING)).kind == "right angle"
+    )
+
+    def goal_from(x: float) -> tuple[float, float, float]:
+        turn = np.remainder(lot.goal[2] + np.pi, 2 * np.pi) - np.pi
+        return (lot.goal[0] - x, lot.goal[1], float(turn))
+
+    start = goal_from(lot.start[0])
+    past = dataclasses.replace(run("stuck", 0), first_goal=start, last_goal=goal_from(0.4))
+    before = dataclasses.replace(past, last_goal=goal_from(0.0))
+    assert score(past, CONFIG, LIMIT_S) > score(before, CONFIG, LIMIT_S)
+    straight = dataclasses.replace(CONFIG, curve_m=0.0)
+    assert score(past, straight, LIMIT_S) < score(before, straight, LIMIT_S)
+
+
 def test_evolution_never_uses_test_lots() -> None:
     assert lots_for(5, "forwards", CONFIG) == lots_for(5, "forwards", CONFIG)
     seeds = {s for g in range(CONFIG.generations) for s in lots_for(g, "forwards", CONFIG)}
@@ -140,6 +159,20 @@ def test_a_small_evolution_runs_and_is_repeatable(tmp_path: Path) -> None:
     assert a[0]["difficulty"] == a[1]["difficulty"] == 0  # random cars cannot park yet
     weights = np.load(tmp_path / "a" / "best.npz")["weights"]
     assert weights.shape == (2, weight_count(CONFIG.hidden))
+
+
+def test_a_continued_evolution_ends_like_one_without_a_break(tmp_path: Path) -> None:
+    small = dataclasses.replace(
+        CONFIG, population=12, generations=4, lots_per_generation=2, harder_when_parked=0.0
+    )
+    whole = evolve(small, "backwards", tmp_path / "whole")
+    evolve(dataclasses.replace(small, generations=2), "backwards", tmp_path / "parts")
+    parts = evolve(small, "backwards", tmp_path / "parts")
+    for a, b in zip(whole, parts, strict=True):
+        a.pop("seconds"), b.pop("seconds")
+        assert a == pytest.approx(b)
+    names = [tmp_path / run / "population" / "003.npy" for run in ("whole", "parts")]
+    np.testing.assert_array_equal(np.load(names[0]), np.load(names[1]))
 
 
 def test_lots_get_harder_only_after_success(tmp_path: Path) -> None:
