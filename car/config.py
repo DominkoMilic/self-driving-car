@@ -190,6 +190,7 @@ class EvolveParkingConfig:
     parked: float
     quick: float
     hit_punishment: float
+    closer_from_m: float = 0.0
     curve_m: float = 0.0  # runs from before this setting used the straight distance
 
 

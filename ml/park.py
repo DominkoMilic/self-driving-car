@@ -127,7 +127,7 @@ def park_all(
     world = ParkingBatch(lots, car, ring, config)
     side = np.array([lot.side for lot in lots], dtype=float)
     count = len(lots)
-    steering, speed = np.zeros(count), np.zeros(count)
+    steering, speed = world.steer / car.max_steer_rad, world.speed.copy()  # as if told before
     steps = np.zeros(count, dtype=int)
     ends = np.full(count, "time limit", dtype="<U10")
     moving = np.ones(count, dtype=bool)
@@ -180,7 +180,8 @@ def scores(runs: list[ParkingRun], config: EvolveParkingConfig, time_limit_s: fl
     last = np.array([run.last_goal for run in runs]).T
     away = distance_to_goal(tuple(last), config.turn_cost_m)
     if config.curve_m:
-        left_over = shortest_way_m(*last, config.curve_m) / shortest_way_m(*first, config.curve_m)
+        way = shortest_way_m(*first, config.curve_m)
+        left_over = shortest_way_m(*last, config.curve_m) / np.maximum(way, config.closer_from_m)
     else:
         left_over = away / distance_to_goal(tuple(first), config.turn_cost_m)
     ends = np.array([run.end for run in runs])

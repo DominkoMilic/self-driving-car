@@ -23,6 +23,8 @@ CAR_HALF_LENGTH_M = (CAR_FRONT_M - CAR_REAR_M) / 2
 CURVE_M = 0.4  # radius of the curve into a space, a little more than the tightest (0.36 m)
 TIGHT_CURVE_M = 0.37  # the curves for parking sideways, where there is less space
 S_TURN_RAD = 0.9  # how far the car turns in them
+ROLLING_MPS = 0.3  # speed of a car that starts in the middle of its way
+SPEED_UP_M = 0.1  # it would need this far from the start to reach it
 IN_FRONT_M = 0.25  # the easiest start is this far from the goal
 SEEN_M = 0.6  # the sensors of `ParkingBatch` report nothing farther away than this
 
@@ -50,6 +52,9 @@ class Lot:
     start: tuple[float, float, float]  # rear axle x, y and heading
     goal: tuple[float, float, float]  # the same when parked perfectly
     side: int  # 1 if the wanted space is on the left, -1 if on the right
+    # Easy lots start the car in the middle of a good way, where it would already be moving
+    start_speed_mps: float = 0.0
+    start_curvature: float = 0.0  # 1 / radius of the curve it drives, positive to the left
 
 
 def generate_lot(seed: int, way: str, config: ParkingConfig, difficulty: float = 1.0) -> Lot:
@@ -116,15 +121,15 @@ def generate_lot(seed: int, way: str, config: ParkingConfig, difficulty: float =
     # the lots get harder although the cars never learned the hard part.
     share = difficulty ** rng.uniform(1, 2)
     spare = max(length / 2 - CAR_HALF_LENGTH_M - 0.01, 0.0)
-    x, y, heading = _on_the_way_in(goal, way, before, share, spare)
+    (x, y, heading), speed, curvature = _on_the_way_in(goal, way, before, share, spare)
     start = (x, y + share * aside, heading + share * turn)
-    return Lot(seed, kind, way, lane, spaces, wanted, parked, start, goal, side)
+    return Lot(seed, kind, way, lane, spaces, wanted, parked, start, goal, side, speed, curvature)
 
 
 def _on_the_way_in(
     goal: tuple[float, float, float], way: str, before: float, share: float, spare: float = 0.0
-) -> tuple[float, float, float]:
-    """A place on a good way into the space.
+) -> tuple[tuple[float, float, float], float, float]:
+    """A place on a good way into the space, and the speed and curve of a car that is there.
 
     `share` 1 is the start of this way in the lane, `before` metres before the space. 0 is right
     in front of the space. The way is calculated from its end: how would the car come out again?
@@ -135,7 +140,11 @@ def _on_the_way_in(
     lane_x = _drive(goal, parts, math.inf)[0]
     parts.append((-before - lane_x, 0.0))
     total = sum(abs(length) for length, _ in parts)
-    return _drive(goal, parts, IN_FRONT_M + share * (total - IN_FRONT_M))
+    distance = IN_FRONT_M + share * (total - IN_FRONT_M)
+    speed = ROLLING_MPS * min((total - distance) / SPEED_UP_M, 1.0)
+    ends = np.cumsum([abs(length) for length, _ in parts])
+    length, curvature = parts[min(int(np.searchsorted(ends, distance)), len(parts) - 1)]
+    return _drive(goal, parts, distance), -math.copysign(speed, length), curvature
 
 
 Parts = list[tuple[float, float]]  # length (negative: backwards) and how much is turned per metre
@@ -189,8 +198,11 @@ class ParkingBatch:
         self._config = config
         count = len(lots)
         self.x, self.y, self.heading = np.array([lot.start for lot in lots]).T.copy()
-        self.steer = np.zeros(count)
-        self.speed = np.zeros(count)
+        curvature = np.array([lot.start_curvature for lot in lots])
+        self.steer = np.clip(
+            np.arctan(curvature * car.wheelbase_m), -car.max_steer_rad, car.max_steer_rad
+        )
+        self.speed = np.array([lot.start_speed_mps for lot in lots])
         self.hit = np.zeros(count, dtype=bool)
         self.time_s = 0.0
 

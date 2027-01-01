@@ -15,6 +15,9 @@ harder_when_parked: 0.75
 # radius. 0 would count the straight distance instead, but then driving past a space first, as is
 # needed for parking backwards, looks like a mistake.
 curve_m: 0.4
+# The points for "closer" are spread over the way from the start, or over this if it is longer. Close
+# to the goal a car must drive far for a few centimetres sideways, and would get no points at all.
+closer_from_m: 1.0
 # "precise" counts the distance in metres and for every radian still to turn this much more:
 turn_cost_m: 0.3
 closer: 45.0                  # for ending at the goal, less the longer the way is from there
