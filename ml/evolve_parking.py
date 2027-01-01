@@ -104,6 +104,15 @@ def drive_all(
     return [runs[i : i + len(seeds)] for i in range(0, len(runs), len(seeds))]
 
 
+def ready_for_harder_lots(parked: list[bool], config: EvolveParkingConfig) -> bool:
+    """Whether enough drives parked, both from the beginning of the way and from nearer starts."""
+    whole = parked[::WHOLE_WAY_EVERY]
+    near = [p for i, p in enumerate(parked) if i % WHOLE_WAY_EVERY]
+    return all(
+        sum(group) >= config.harder_when_parked * len(group) for group in (whole, near) if group
+    )
+
+
 class Evolution:
     """Breeds the generations. This is the method sep-CMA-ES (Ros and Hansen, 2008).
 
@@ -237,7 +246,7 @@ def evolve(
                 }
             )
             s = stats[-1]
-            if s["middle_parked"] >= config.harder_when_parked * len(seeds):
+            if ready_for_harder_lots([r.end == "parked" for r in runs[0]], config):
                 difficulty = min(round(difficulty + config.difficulty_step, 6), 1.0)
             save(run_dir, stats, np.array(best), population)
             np.savez(run_dir / "state.npz", difficulty=difficulty, **evolution.state())

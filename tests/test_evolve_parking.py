@@ -6,7 +6,7 @@ import pytest
 
 from car.config import CONFIG_DIR, EvolveParkingConfig, ParkingConfig, load_config
 from ml.evaluate_parking import CHOICE_LOTS, FINAL_LOTS, VALIDATION_LOTS
-from ml.evolve_parking import TRAINING_LOTS, Evolution, evolve, lots_for
+from ml.evolve_parking import TRAINING_LOTS, Evolution, evolve, lots_for, ready_for_harder_lots
 from ml.park import (
     DEAD_ZONE_MPS,
     INPUTS,
@@ -252,3 +252,15 @@ def _seen(goal: tuple, place: tuple) -> tuple[float, float, float]:
     cos, sin = np.cos(place[2]), np.sin(place[2])
     turn = float(np.remainder(goal[2] - place[2] + np.pi, 2 * np.pi) - np.pi)
     return (dx * cos + dy * sin, -dx * sin + dy * cos, turn)
+
+
+def test_lots_stay_easy_until_the_whole_way_works_too() -> None:
+    def ready(whole: int, near: int) -> bool:
+        parked = [(i // 4 < whole) if i % 4 == 0 else False for i in range(16)]
+        places = [i for i in range(16) if i % 4]
+        for i in places[:near]:
+            parked[i] = True
+        return ready_for_harder_lots(parked, CONFIG)
+
+    assert ready(3, 9) and ready(4, 12)
+    assert not ready(0, 12) and not ready(2, 12) and not ready(4, 8)
