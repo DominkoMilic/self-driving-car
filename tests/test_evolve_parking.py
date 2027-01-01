@@ -95,6 +95,25 @@ def test_score_rewards_what_we_want() -> None:
     assert points("time limit", 1.0) < 1 and points("time limit", 5.0) < 1  # not moving, or away
 
 
+def test_driving_past_the_space_is_progress_for_parking_backwards() -> None:
+    lot = next(
+        lot
+        for seed in range(20)
+        if (lot := generate_lot(seed, "backwards", PARKING)).kind == "right angle"
+    )
+
+    def goal_from(x: float) -> tuple[float, float, float]:
+        turn = np.remainder(lot.goal[2] + np.pi, 2 * np.pi) - np.pi
+        return (lot.goal[0] - x, lot.goal[1], float(turn))
+
+    start = goal_from(lot.start[0])
+    past = dataclasses.replace(run("stuck", 0), first_goal=start, last_goal=goal_from(0.4))
+    before = dataclasses.replace(past, last_goal=goal_from(0.0))
+    assert score(past, CONFIG, LIMIT_S) > score(before, CONFIG, LIMIT_S)
+    straight = dataclasses.replace(CONFIG, curve_m=0.0)
+    assert score(past, straight, LIMIT_S) < score(before, straight, LIMIT_S)
+
+
 def test_evolution_never_uses_test_lots() -> None:
     assert lots_for(5, "forwards", CONFIG) == lots_for(5, "forwards", CONFIG)
     seeds = {s for g in range(CONFIG.generations) for s in lots_for(g, "forwards", CONFIG)}

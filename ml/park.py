@@ -28,6 +28,7 @@ from car.config import (
     ParkingConfig,
     load_config,
 )
+from ml.shortest_way import shortest_way_m
 from sim.parking import Lot, ParkingBatch
 
 NEAR_M = 0.5
@@ -173,16 +174,22 @@ def park_all(
     ]
 
 
+def scores(runs: list[ParkingRun], config: EvolveParkingConfig, time_limit_s: float) -> np.ndarray:
+    """One score for every drive. 100 would be a car that stands perfectly in its space at once."""
+    first = np.array([run.first_goal for run in runs]).T
+    last = np.array([run.last_goal for run in runs]).T
+    away = distance_to_goal(tuple(last), config.turn_cost_m)
+    if config.curve_m:
+        left_over = shortest_way_m(*last, config.curve_m) / shortest_way_m(*first, config.curve_m)
+    else:
+        left_over = away / distance_to_goal(tuple(first), config.turn_cost_m)
+    ends = np.array([run.end for run in runs])
+    times = np.array([run.time_s for run in runs])
+    points = config.closer * (1 - np.minimum(left_over, 1.0))
+    points += config.precise * np.exp(-away / config.precise_m)
+    points += (ends == "parked") * (config.parked + config.quick * (1 - times / time_limit_s))
+    return points - (ends == "hit") * config.hit_punishment
+
+
 def score(run: ParkingRun, config: EvolveParkingConfig, time_limit_s: float) -> float:
-    """100 would be a car that stands perfectly in its space at once."""
-    first, last = (
-        float(distance_to_goal(goal, config.turn_cost_m))
-        for goal in (run.first_goal, run.last_goal)
-    )
-    points = config.closer * (1 - min(last / first, 1.0))
-    points += config.precise * math.exp(-last / config.precise_m)
-    if run.end == "parked":
-        points += config.parked + config.quick * (1 - run.time_s / time_limit_s)
-    if run.end == "hit":
-        points -= config.hit_punishment
-    return points
+    return float(scores([run], config, time_limit_s)[0])

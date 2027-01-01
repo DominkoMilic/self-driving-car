@@ -27,7 +27,8 @@ import numpy as np
 
 from car.config import CONFIG_DIR, EvolveParkingConfig, ParkingConfig, load_config
 from ml.dataset import git_commit
-from ml.park import ParkingRun, park_all, score, weight_count
+from ml.park import ParkingRun, park_all, weight_count
+from ml.park import scores as scores_of
 from sim.parking import WAYS, generate_lot
 
 TRAINING_LOTS = 10_000  # seeds below this number. The tests use higher ones.
@@ -170,7 +171,8 @@ def evolve(
             population = evolution.population(generation)
             seeds = lots_for(generation, way, config)
             runs = drive_all(population, seeds, way, difficulty, config.hidden, pool)
-            scores = np.array([np.mean([score(r, config, limit) for r in car]) for car in runs])
+            every = scores_of([run for car in runs for run in car], config, limit)
+            scores = every.reshape(len(runs), -1).mean(axis=1)
             evolution.learn(population, scores, generation)
             winner = int(np.argmax(scores))
             best.append(population[winner])
