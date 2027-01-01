@@ -46,7 +46,7 @@ class SpaceFinder:
         self._sensors = np.array([(z.forward_m, z.left_m) for z in zones])
         self._angles = np.array([z.angle_rad for z in zones])
         self._half = slice_rad(ring) / 2
-        self._max_range_m = ring.max_range_m
+        self._range_m = min(config.range_m, ring.max_range_m)  # this reading means: nothing seen
         long, wide = ring.half_length_m, ring.half_width_m  # parked cars are like this one
         sin, cos = np.abs(np.sin(told.slant_rad)), np.abs(np.cos(told.slant_rad))
         # How far a parked car reaches from the middle of its space towards the lane
@@ -119,7 +119,7 @@ class SpaceFinder:
         # Something was seen at this distance: outside the circle of what is free, on both sides
         reading = readings[cars, zones]
         outer = np.sqrt(np.maximum((reading + c.taken_within_m) ** 2 - height**2, 0.0))
-        seen = reading < self._max_range_m
+        seen = reading < self._range_m
         for start, end in ((place - outer, place - across), (place + across, place + outer)):
             start, end = np.maximum(low, start), np.minimum(high, end)
             self._count(self._taken, cars[seen], start[seen], end[seen])
@@ -144,6 +144,7 @@ class SpaceFinder:
         straight = np.abs(np.remainder(angle - math.pi / 2 + math.pi, 2 * math.pi) - math.pi)
         depth = deep + readings + self._near_end[:, None]
         seen = (straight < self._half) & (np.abs(depth) < self._config.most_wrong_m)
+        seen &= readings < self._range_m
         pitch = self._told.pitch_m[:, None]
         along = along - self._corner[:, None]
         space = np.round(along / pitch)

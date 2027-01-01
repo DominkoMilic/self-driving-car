@@ -976,3 +976,20 @@ with the settings of `configs/tune_parking.yaml`, no touches. Chosen and tested 
 | Practised in hard lots | **998** | 0 |
 
 All of them parked at the first try. The other two stood partly outside the lines. A difference of 3 in 1,000 can be chance.
+
+### A mistake in the space finder
+
+Sideways practised for 50 more generations (100 in total), which changed little: 2,580 of 2,605 accepted lots of
+the 3,000 from above, 99.04% instead of 99.01%. So the last failures were looked at one by one. In 8 of 25, the car had
+measured a parked car in an empty space. Every such reading was exactly 0.600 m. The simulator looks no farther
+than this, so it means "nothing seen", but `car/space_finder.py` took it for a car at that distance. It moved the space by up
+to 6 cm. Now such readings are ignored (`range_m`), and a test makes sure that no car is measured in an empty space.
+
+| Same lots as before | Before | After |
+|---|---|---|
+| Sideways, 3,000 lots, may refuse | 2,580 of 2,605 (99.04%) | 2,584 of 2,601 (**99.35%**) |
+| Forwards, 1,000 lots | 998 | 998 |
+| Backwards, 1,000 lots | 998 | 998 |
+
+Nothing was touched. All tables above this point, and the tests in lots 32,000-32,999 on the web page, were measured before
+this correction. In most of the sideways failures that remain, the car could only measure parked cars on one side of the space.
