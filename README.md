@@ -92,7 +92,8 @@ best ones breed the next generation. `--resume` continues, also after raising `g
 
 `web/` is a Next.js app that plays back the recorded drives: all cars of a generation, one car
 with its camera view, or the best car of every generation together. **3D** shows the same drives
-with a free camera, a camera that follows a car, or the view from the car.
+with a free camera, a camera that follows a car, or the view from the car. **Avoiding obstacles**
+shows what the distance sensors measure, and can hide the sensor rays and the obstacles.
 
 ```bash
 cd web
@@ -101,7 +102,8 @@ npm run dev        # http://localhost:3000
 ```
 
 The drives are in `web/public/replay/`. To replace them with your latest evolution and training
-runs, run `uv run python -m tools.build_replay` in the repository root and commit the result.
+runs, run `uv run python -m tools.build_replay` in the repository root and commit the result. The
+obstacle drives come from `uv run python -m tools.build_obstacles runs/train-<time>/best.onnx`.
 
 **Deploy to Vercel:** import this repository at vercel.com/new, set **Root Directory** to `web`
 and press Deploy. Everything else is detected, and no environment variables are needed. Vercel

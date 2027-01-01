@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import { drawMap, toFloor } from "@/lib/draw-map.ts";
+import type { Layers } from "@/lib/obstacles.ts";
 import type { Scene } from "@/lib/player.ts";
 import type { Replay } from "@/lib/replay.ts";
 import { useWidth } from "./use-width";
@@ -9,9 +10,15 @@ import { useWidth } from "./use-width";
 const MAX_CANVAS = 1400;
 const CLICK_RADIUS_M = 0.4;
 
-type Props = { replay: Replay; scene: Scene; time: number; onCar?: (car: number) => void };
+type Props = {
+  replay: Replay;
+  scene: Scene;
+  time: number;
+  layers: Layers;
+  onCar?: (car: number) => void;
+};
 
-export function TrackMap({ replay, scene, time, onCar }: Props) {
+export function TrackMap({ replay, scene, time, layers, onCar }: Props) {
   const [box, width] = useWidth<HTMLDivElement>();
   const canvas = useRef<HTMLCanvasElement>(null);
 
@@ -20,8 +27,8 @@ export function TrackMap({ replay, scene, time, onCar }: Props) {
     if (!element || !width) return;
     const size = Math.round(Math.min(width * window.devicePixelRatio, MAX_CANVAS));
     if (element.width !== size) element.width = element.height = size;
-    drawMap(element.getContext("2d")!, replay, scene, time, size / width);
-  }, [replay, scene, time, width]);
+    drawMap(element.getContext("2d")!, replay, scene, time, size / width, layers);
+  }, [replay, scene, time, width, layers]);
 
   /** Opens the car nearest to the click. The list next to the map does the same with buttons. */
   function open(event: React.MouseEvent) {
