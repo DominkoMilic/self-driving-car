@@ -6,7 +6,7 @@ import pytest
 
 from car.config import CONFIG_DIR, EvolveParkingConfig, ParkingConfig, load_config
 from ml.evaluate_parking import CHOICE_LOTS, FINAL_LOTS, VALIDATION_LOTS
-from ml.evolve_parking import TRAINING_LOTS, Evolution, evolve, harder, lots_for
+from ml.evolve_parking import TRAINING_LOTS, Evolution, evolve, harder, lots_for, whole_ways
 from ml.park import (
     DEAD_ZONE_MPS,
     INPUTS,
@@ -187,7 +187,7 @@ def test_lots_get_harder_only_after_success(tmp_path: Path) -> None:
         CONFIG, population=4, generations=3, lots_per_generation=2, harder_when_parked=0.0
     )
     stats = evolve(easy, "forwards", tmp_path / "easy")
-    assert [s["difficulty"] for s in stats] == pytest.approx([0.0, 0.02, 0.04])
+    assert [s["near_difficulty"] for s in stats] == pytest.approx([0.0, 0.02, 0.04])
 
 
 def test_cars_with_one_network_use_it_all_the_time() -> None:
@@ -262,15 +262,24 @@ def _seen(goal: tuple, place: tuple) -> tuple[float, float, float]:
     return (dx * cos + dy * sin, -dx * sin + dy * cos, turn)
 
 
-def test_the_two_groups_of_lots_get_harder_on_their_own() -> None:
-    def after(whole: int, near: int, now: tuple[float, float] = (0.2, 0.4)) -> tuple[float, float]:
-        pairs = [(i < whole, i < near) for i in range(8)]
-        return harder(now, [parked for pair in pairs for parked in pair], CONFIG)
+def test_the_whole_way_comes_after_getting_into_the_space() -> None:
+    assert not any(whole_ways((0.0, CONFIG.near_until - 0.02), CONFIG))
+    whole = whole_ways((0.0, CONFIG.near_until), CONFIG)
+    assert sum(whole) == CONFIG.lots_per_generation / 2
 
-    assert after(0, 0) == after(5, 5) == (0.2, 0.4)
-    assert after(6, 5) == pytest.approx((0.22, 0.4))
-    assert after(0, 8) == pytest.approx((0.2, 0.42))
+
+def test_the_two_groups_of_lots_get_harder_on_their_own() -> None:
+    def after(whole: int, near: int, now: tuple[float, float] = (0.2, 0.7)) -> tuple[float, float]:
+        parked = [p for i in range(8) for p in (i < whole, i < near)]
+        return harder(now, parked, whole_ways(now, CONFIG), CONFIG)
+
+    assert after(0, 0) == after(5, 5) == (0.2, 0.7)
+    assert after(6, 5) == pytest.approx((0.22, 0.7))
+    assert after(0, 8) == pytest.approx((0.2, 0.72))
     assert after(8, 8, (1.0, 1.0)) == (1.0, 1.0)
+    # At first there is only one group
+    assert after(7, 5, (0.0, 0.2)) == pytest.approx((0.0, 0.22))
+    assert after(6, 5, (0.0, 0.2)) == (0.0, 0.2)
 
 
 def test_driving_away_costs_points() -> None:

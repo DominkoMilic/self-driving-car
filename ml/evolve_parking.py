@@ -33,10 +33,10 @@ from ml.park import scores as scores_of
 from sim.parking import WAYS, generate_lot
 
 TRAINING_LOTS = 10_000  # seeds below this number. The tests use higher ones.
-# Every second lot starts at the beginning of the way, however easy the lots are. Otherwise cars
-# that park backwards get used to reversing at once and never learn to drive forwards first. The
-# others start nearer. The two groups are not equally difficult: (whole way, near).
+# How difficult the lots are where the car starts at the beginning of the way, and the others, where
+# it starts nearer: (whole way, near)
 Difficulty = tuple[float, float]
+FULL: Difficulty = (1.0, 1.0)
 CHUNK = 160  # drives that one process calculates together
 
 
@@ -84,11 +84,12 @@ def drive_all(
     difficulty: Difficulty,
     hidden: int,
     pool: Executor,
+    whole: list[bool] | None = None,
 ) -> list[list[ParkingRun]]:
-    """Every car parks in every lot."""
+    """Every car parks in every lot. `whole` lots start at the beginning of the way."""
     weights = np.repeat(population, len(seeds), axis=0)
     every = seeds * len(population)
-    whole = [i % 2 == 0 for i in range(len(seeds))] * len(population)
+    whole = (whole or [False] * len(seeds)) * len(population)
     jobs = [
         pool.submit(
             _drive,
@@ -105,7 +106,19 @@ def drive_all(
     return [runs[i : i + len(seeds)] for i in range(0, len(runs), len(seeds))]
 
 
-def harder(difficulty: Difficulty, parked: list[bool], config: EvolveParkingConfig) -> Difficulty:
+def whole_ways(difficulty: Difficulty, config: EvolveParkingConfig) -> list[bool]:
+    """In which lots the car starts at the beginning of the way, however easy the lots are.
+
+    None at first: the cars learn to get into the space. Then every second one, to learn the drive
+    past the space. Without these lots, cars that park backwards never learned to drive past.
+    """
+    both = difficulty[1] >= config.near_until
+    return [both and i % 2 == 0 for i in range(config.lots_per_generation)]
+
+
+def harder(
+    difficulty: Difficulty, parked: list[bool], whole: list[bool], config: EvolveParkingConfig
+) -> Difficulty:
     """Both groups of lots get harder on their own, when enough cars of the group have parked."""
 
     def after(now: float, group: list[bool]) -> float:
@@ -113,8 +126,10 @@ def harder(difficulty: Difficulty, parked: list[bool], config: EvolveParkingConf
             return now
         return min(round(now + config.difficulty_step, 6), 1.0)
 
-    whole, near = parked[::2], parked[1::2]
-    return after(difficulty[0], whole), after(difficulty[1], near)
+    groups = [
+        [p for p, w in zip(parked, whole, strict=True) if w is kind] for kind in (True, False)
+    ]
+    return after(difficulty[0], groups[0]), after(difficulty[1], groups[1])
 
 
 class Evolution:
@@ -227,7 +242,8 @@ def evolve(
             start = time.perf_counter()
             population = evolution.population(generation)
             seeds = lots_for(generation, way, config)
-            runs = drive_all(population, seeds, way, difficulty, config.hidden, pool)
+            whole = whole_ways(difficulty, config)
+            runs = drive_all(population, seeds, way, difficulty, config.hidden, pool, whole)
             every = scores_of([run for car in runs for run in car], config, limit)
             scores = every.reshape(len(runs), -1).mean(axis=1)
             evolution.learn(population, scores, generation)
@@ -251,7 +267,7 @@ def evolve(
                 }
             )
             s = stats[-1]
-            difficulty = harder(difficulty, [r.end == "parked" for r in runs[0]], config)
+            difficulty = harder(difficulty, [r.end == "parked" for r in runs[0]], whole, config)
             save(run_dir, stats, np.array(best), population)
             np.savez(run_dir / "state.npz", difficulty=difficulty, **evolution.state())
             print(
