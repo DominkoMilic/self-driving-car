@@ -1,10 +1,12 @@
 # A ring of distance sensors around the car. Assumed values, to be measured in M11.
 # The sensors sit on an ellipse that touches the front, the back and both sides of the body.
 sensors: 12                # one every 30 degrees, the first looks straight ahead
-zones: 4                   # directions that each sensor measures separately
+view_deg: 60.0             # width that each sensor sees, so neighbours overlap by half
+zones: 8                   # directions that each sensor measures separately
 center_forward_m: 0.085    # middle of the body, ahead of the rear axle
 half_length_m: 0.135
 half_width_m: 0.08
 max_range_m: 2.0           # also the reading when nothing is in range
-rays: 5                    # simulator only: rays per zone
 clearance_m: 0.03          # free space wanted on both sides of the path
+# Parking aid: free space from the body, in metres, where warning levels 1 to 5 begin
+level_limits_m: [0.50, 0.35, 0.25, 0.15, 0.08]
