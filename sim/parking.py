@@ -21,6 +21,8 @@ WAYS = ("forwards", "backwards", "sideways")
 CAR_MIDDLE_M = (CAR_FRONT_M + CAR_REAR_M) / 2  # of the body, ahead of the rear axle
 CAR_HALF_LENGTH_M = (CAR_FRONT_M - CAR_REAR_M) / 2
 CURVE_M = 0.4  # radius of the curve into a space, a little more than the tightest (0.36 m)
+TIGHT_CURVE_M = 0.37  # the curves for parking sideways, where there is less space
+S_TURN_RAD = 0.9  # how far the car turns in them
 IN_FRONT_M = 0.25  # the easiest start is this far from the goal
 SEEN_M = 0.6  # the sensors of `ParkingBatch` report nothing farther away than this
 
@@ -110,40 +112,68 @@ def generate_lot(seed: int, way: str, config: ParkingConfig, difficulty: float =
     )
     before = pick(config.start_before_m)
     aside, turn = around(config.start_aside_m), around(config.start_turn_rad)
-    if way == "sideways":
-        start = (-before, aside, turn)
-    else:
-        share = difficulty ** rng.uniform(0, 2)
-        x, y, heading = _on_the_way_in(goal, way, before, share)
-        start = (x, y + share * aside, heading + share * turn)
+    share = difficulty ** rng.uniform(0, 2)
+    spare = max(length / 2 - CAR_HALF_LENGTH_M - 0.01, 0.0)
+    x, y, heading = _on_the_way_in(goal, way, before, share, spare)
+    start = (x, y + share * aside, heading + share * turn)
     return Lot(seed, kind, way, lane, spaces, wanted, parked, start, goal, side)
 
 
 def _on_the_way_in(
-    goal: tuple[float, float, float], way: str, before: float, share: float
+    goal: tuple[float, float, float], way: str, before: float, share: float, spare: float = 0.0
 ) -> tuple[float, float, float]:
-    """A place on a good way into the space: along the lane, one curve, and straight in.
+    """A place on a good way into the space.
 
     `share` 1 is the start of this way in the lane, `before` metres before the space. 0 is right
     in front of the space. The way is calculated from its end: how would the car come out again?
+    `spare` is how far it can move back inside a space for parking sideways.
     """
-    x, y, heading = goal
+    out = -1 if way == "forwards" else 1
+    parts = _way_out(goal, out) if way != "sideways" else _way_out_sideways(goal, spare)
+    lane_x = _drive(goal, parts, math.inf)[0]
+    parts.append((-before - lane_x, 0.0))
+    total = sum(abs(length) for length, _ in parts)
+    return _drive(goal, parts, IN_FRONT_M + share * (total - IN_FRONT_M))
+
+
+Parts = list[tuple[float, float]]  # length (negative: backwards) and how much is turned per metre
+
+
+def _way_out(goal: tuple[float, float, float], out: int) -> Parts:
+    """Straight out of the space, then one curve into the direction of the lane."""
+    _, y, heading = goal
     heading = math.remainder(heading, 2 * math.pi)
-    out = 1 if way == "backwards" else -1
     radius = -math.copysign(CURVE_M, heading) * out  # positive when the curve is a left turn
     straight = -(y - radius * (1 - math.cos(heading))) / (out * math.sin(heading))
-    curve = CURVE_M * abs(heading)
-    lane_x = x + out * straight * math.cos(heading) - radius * math.sin(heading)
-    total = straight + curve + abs(lane_x + before)
-    driven = IN_FRONT_M + share * (total - IN_FRONT_M)
+    return [(out * straight, 0.0), (out * CURVE_M * abs(heading), 1 / radius)]
 
-    first = min(driven, straight)
-    x, y = x + out * first * math.cos(heading), y + out * first * math.sin(heading)
-    after = heading + out * min(max(driven - straight, 0.0), curve) / radius
-    x += radius * (math.sin(after) - math.sin(heading))
-    y -= radius * (math.cos(after) - math.cos(heading))
-    rest = max(driven - straight - curve, 0.0)
-    return x + math.copysign(rest, -before - lane_x), y, after
+
+def _way_out_sideways(goal: tuple[float, float, float], spare: float) -> Parts:
+    """Back inside the space, then forwards into the lane in an S."""
+    _, y, _ = goal
+    curve = TIGHT_CURVE_M * S_TURN_RAD
+    straight = (abs(y) - 2 * TIGHT_CURVE_M * (1 - math.cos(S_TURN_RAD))) / math.sin(S_TURN_RAD)
+    turn = math.copysign(1 / TIGHT_CURVE_M, y)
+    return [(-spare, 0.0), (curve, -turn), (straight, 0.0), (curve, turn)]
+
+
+def _drive(
+    start: tuple[float, float, float], parts: Parts, distance: float
+) -> tuple[float, float, float]:
+    """Where the car is after this distance along straight and curved parts."""
+    x, y, heading = start
+    heading = math.remainder(heading, 2 * math.pi)
+    for length, curvature in parts:
+        driven = math.copysign(min(abs(length), distance), length)
+        distance -= abs(driven)
+        if curvature == 0:
+            x, y = x + driven * math.cos(heading), y + driven * math.sin(heading)
+            continue
+        after = heading + driven * curvature
+        x += (math.sin(after) - math.sin(heading)) / curvature
+        y -= (math.cos(after) - math.cos(heading)) / curvature
+        heading = after
+    return x, y, heading
 
 
 class ParkingBatch:

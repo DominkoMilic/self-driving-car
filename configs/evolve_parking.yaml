@@ -12,7 +12,7 @@ harder_when_parked: 0.75
 
 # Score of one drive, 100 at most. The distance to the goal counts metres, and for every radian that
 # the car would still have to turn this much more, because a car cannot turn on the spot:
-turn_cost_m: 0.6
+turn_cost_m: 0.3
 closer: 45.0                  # for ending at the goal, less the farther away the car ends
 precise: 25.0                 # extra for the last centimetres
 precise_m: 0.08               # at this distance about a third of it is left

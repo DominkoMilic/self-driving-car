@@ -47,7 +47,7 @@ def outline(box: np.ndarray, points: int = 400) -> np.ndarray:
     )
 
 
-@pytest.mark.parametrize("way", ["forwards", "backwards"])
+@pytest.mark.parametrize("way", WAYS)
 def test_easy_lots_start_near_the_space_on_a_way_that_the_car_can_drive(way: str) -> None:
     for lot in lots(way, 40, 0.0):
         assert math.dist(lot.start[:2], lot.goal[:2]) < 0.26
@@ -59,7 +59,7 @@ def test_easy_lots_start_near_the_space_on_a_way_that_the_car_can_drive(way: str
             middle = (a[2] + b[2]) / 2
             dx, dy = b[0] - a[0], b[1] - a[1]
             assert abs(dx * math.sin(middle) - dy * math.cos(middle)) < 1e-4
-            assert abs(b[2] - a[2]) <= step / 0.39
+            assert abs(b[2] - a[2]) <= step / 0.365
 
 
 @pytest.mark.parametrize("way", WAYS)
