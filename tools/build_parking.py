@@ -38,11 +38,16 @@ LOTS_FOR_ALL = 2  # the view of a whole generation shows these first lots
 CARS = 16  # of every generation: the best, the middle and random others
 GENERATIONS = 60  # about this many are shown, evenly spread
 READING_M = 0.01
-ENDS = {"stuck": "not parked", "time limit": "not parked", "left": "left the lot"}
+ENDS = {
+    "stuck": "not parked",
+    "time limit": "not parked",
+    "left": "left the lot",
+    "outside": "not parked",
+}
 
 
-def shown_generations(count: int) -> list[int]:
-    every = max(1, math.ceil(count / GENERATIONS))
+def shown_generations(count: int, most: int = GENERATIONS) -> list[int]:
+    every = max(1, math.ceil(count / most))
     return sorted({*range(0, count, every), count - 1})
 
 
@@ -93,14 +98,21 @@ class Recorder:
         return {"score": round(float(np.mean([d["score"] for d in drives])), 1), "drives": drives}
 
 
-def chosen_cars(generation: int, count: int, best: int) -> list[int]:
+def chosen_cars(generation: int, count: int, best: int, most: int = CARS) -> list[int]:
     """The best car of the evolution, the middle (car 0) and random others."""
     rng = np.random.default_rng([generation, 7])
     others = [int(i) for i in rng.permutation(count) if i not in (0, best)]
-    return sorted({best, 0, *others[: CARS - len({0, best})]})
+    return sorted({best, 0, *others[: most - len({0, best})]})
 
 
-def build(run_dir: Path, output: Path) -> None:
+def build(
+    run_dir: Path,
+    output: Path,
+    name: str | None = None,
+    shown: int = GENERATIONS,
+    cars_shown: int = CARS,
+) -> None:
+    """`name` of the files without an ending. `shown`: about so many generations are recorded."""
     info = json.loads((run_dir / "config.json").read_text(encoding="utf-8"))
     config, way = config_of(info), info["way"]
     parking = load_config(ParkingConfig, CONFIG_DIR / "parking.yaml")
@@ -110,14 +122,14 @@ def build(run_dir: Path, output: Path) -> None:
         stats = [{k: float(v) for k, v in row.items()} for row in csv.DictReader(file)]
     best_weights = np.load(run_dir / "best.npz")["weights"]
     recorder = Recorder(way, config, parking.time_limit_s)
-    numbers = shown_generations(len(stats))
+    numbers = shown_generations(len(stats), shown)
     setting = setting_of(info)
     generations, showcase = [], []
     with ProcessPoolExecutor(os.cpu_count(), mp_context=get_context("spawn")) as pool:
         for g in numbers:
             population = np.load(run_dir / "population" / f"{g:03d}.npy")
             best = int(np.flatnonzero((population == best_weights[g]).all(axis=1))[0])
-            cars = chosen_cars(g, len(population), best)
+            cars = chosen_cars(g, len(population), best, cars_shown)
             runs = drive_all(
                 population[cars],
                 SHOWCASE_LOTS[:LOTS_FOR_ALL],
@@ -143,7 +155,14 @@ def build(run_dir: Path, output: Path) -> None:
             )
             showcase.append(recorder.entry(best_runs[0]))
 
-    test = json.loads((run_dir / "final.json").read_text(encoding="utf-8"))
+    test = None
+    if (run_dir / "final.json").exists():
+        final = json.loads((run_dir / "final.json").read_text(encoding="utf-8"))
+        test = {
+            "lots": len(final["chosen car"]),
+            "first": sum(r["end"] == "parked" for r in final["generation 0"]),
+            "chosen": sum(r["end"] == "parked" for r in final["chosen car"]),
+        }
     paths = recorder.steps.tobytes()
     data = {
         "way": way,
@@ -174,18 +193,15 @@ def build(run_dir: Path, output: Path) -> None:
         ],
         "generations": generations,
         "showcase": showcase,
-        "test": {
-            "lots": len(test["chosen car"]),
-            "first": sum(r["end"] == "parked" for r in test["generation 0"]),
-            "chosen": sum(r["end"] == "parked" for r in test["chosen car"]),
-        },
+        "test": test,
     }
     output.mkdir(parents=True, exist_ok=True)
     meta = json.dumps(data, separators=(",", ":"))
     packed = gzip.compress(paths + np.concatenate(recorder.aid).tobytes(), mtime=0)
-    (output / f"parking-{way}.json").write_text(meta, encoding="utf-8")
-    (output / f"parking-{way}.bin").write_bytes(packed)
-    print(f"saved {output}/parking-{way}.*, {(len(meta) + len(packed)) / 1e6:.1f} MB")
+    name = name or f"parking-{way}"
+    (output / f"{name}.json").write_text(meta, encoding="utf-8")
+    (output / f"{name}.bin").write_bytes(packed)
+    print(f"saved {output}/{name}.*, {(len(meta) + len(packed)) / 1e6:.1f} MB")
 
 
 def main() -> None:
