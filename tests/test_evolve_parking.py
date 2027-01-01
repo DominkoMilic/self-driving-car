@@ -355,3 +355,15 @@ def test_an_evolution_can_start_from_another_one(tmp_path: Path) -> None:
     evolve(tiny, "forwards", tmp_path / "new", 1, start_from=tmp_path / "old", start_difficulty=0.5)
     first = np.load(tmp_path / "new" / "population" / "000.npy")[0]
     np.testing.assert_allclose(first, np.tile(one, 2))
+
+
+def test_an_evolution_can_start_from_one_car(tmp_path: Path) -> None:
+    config = load_config(EvolveParkingConfig, CONFIG_DIR / "tune_parking.yaml")
+    tiny = dataclasses.replace(
+        config, population=6, lots_per_generation=1, generations=1, initial_std=1e-6
+    )
+    car = np.random.default_rng(0).normal(size=weight_count(config.hidden, 2))
+    np.savez(tmp_path / "car.npz", weights=car)
+    evolve(tiny, "forwards", tmp_path / "new", 1, start_from=tmp_path / "car.npz")
+    first = np.load(tmp_path / "new" / "population" / "000.npy")
+    np.testing.assert_allclose(first, np.tile(car, (6, 1)), atol=1e-4)

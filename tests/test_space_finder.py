@@ -82,3 +82,18 @@ def test_without_looking_nothing_changes() -> None:
     told = np.array([lot.goal for lot in lots]) + errors.goal
     np.testing.assert_allclose(finder.found(told, CAR_MIDDLE_M), told)
     assert np.isnan(finder.gap()).all()
+
+
+def test_a_place_that_the_car_looked_through_is_not_a_parked_car() -> None:
+    lots, told, finder, _ = drive_past("sideways")
+    empty = finder._empty()
+    checked = 0
+    for i, lot in enumerate(lots):
+        row = [b for b in lot.parked if np.sign(b.y_m) == lot.side]
+        taken = {round((b.x_m - lot.wanted.x_m) / told.pitch_m[i]) for b in row}
+        assert empty[i, 4]  # the wanted space itself
+        for space in (-1, 1):
+            if space in taken:
+                assert not empty[i, 4 + space]
+                checked += 1
+    assert checked > 30
