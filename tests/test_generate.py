@@ -99,6 +99,7 @@ def test_dagger_lets_the_network_drive_and_records_what_the_expert_would_do(
     tmp_path: Path,
 ) -> None:
     weights = tmp_path / "weights.pt"
+    torch.manual_seed(3)  # random weights steer up to 0.22, which is too much for this test
     torch.save(PilotNet().state_dict(), weights)
     generate("val", 100, tmp_path / "val", 0.0, randomized=True, driver=weights, skip_tracks=7)
     run = load_run(min((tmp_path / "val").iterdir()))
