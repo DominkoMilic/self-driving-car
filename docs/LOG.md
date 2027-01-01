@@ -783,3 +783,25 @@ No forwards car touched anything. The evolution with errors had 300 generations 
 drives each, and the errors grew with the difficulty of the lots. The final lots were not used for this.
 
 Backwards and sideways still have to be evolved with errors.
+
+## M9C Evolving to park: sideways (2027-01-01)
+
+The car drives past the space, reverses into it between two parked cars, and drives forwards to stand
+straight. The space is 4 to 8 cm wider than the car, which must be completely inside.
+
+| 50 lots | Target | Chosen car | Best car of generation 0 |
+|---|---|---|---|
+| Validation lots | - | 49 of 50 | 0 of 50 |
+| **Final lots, used once** | 45 of 50 | **48 of 50** | 0 of 50 |
+
+In the two final lots where it did not park, it touched a parked car. Parking took 9.9 s on average and
+15.8 s at most. The evolution had 448 generations of 240 cars with 16 drives each (1,720,320 drives).
+
+**What was needed beyond backwards**
+- A third network for the last move (834 weights). With two, cars stopped in the space slightly crooked.
+- The drive past the space must be practised earlier. Its turning point comes sooner on the way, so the
+  lots were stuck at difficulty 0.58. `near_until` was changed from 0.6 to 0.45 **during the run**, which
+  was continued from generation 241. Backwards used 0.6. Full difficulty came at generation 326.
+
+**Limits:** the same as for the other ways. This is one run with one seed and a change in the middle, so
+it is open how reliably a new run from the start gets there.

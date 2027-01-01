@@ -333,8 +333,9 @@ def main() -> None:
     if args.resume:
         info = json.loads((args.resume / "config.json").read_text(encoding="utf-8"))
         old = EvolveParkingConfig(**info["evolve"])
-        if replace(config, generations=old.generations) != old or info["way"] != args.way:
-            raise SystemExit("only `generations` may differ from the run that is continued")
+        same = replace(config, generations=old.generations, near_until=old.near_until)
+        if same != old or info["way"] != args.way:
+            raise SystemExit("only `generations` and `near_until` may differ from the old run")
         evolve(config, args.way, args.resume, args.workers, info.get("errors", False))
         return
     run_dir = args.runs_dir / time.strftime(
