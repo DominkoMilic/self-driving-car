@@ -373,6 +373,12 @@ On a real car, the place of the wanted space must come from the sensors and the 
 
 **Accept when**, for each of the three ways, on 50 lots that were not used during evolution: the best car parks in at least 45 without touching anything, ends completely inside the space and within 10 degrees of its direction. Report the best car of generation 0 on the same lots next to it.
 
+**Reliability (the owner's rules, 2027-01-01).** 50 lots cannot show how safe parking is: a car that fails once in 20 times still passes such a test about 8 times in 100. Before one car learns all three ways, and with the guard (`car/parking_guard.py`) and the errors of a real car (`configs/parking_errors.yaml`), for each way on 3,000 new lots that the car accepts:
+
+- **Touching a car:** 0. This means less than about 1 in 1,000, with 95% certainty. No test can show 100%.
+- **Not parked:** at most 1 in 100, and always a safe stop.
+- **Refused:** before parking, the car measures the space and refuses it if it is too tight. How many it refuses is always reported, so that skipping lots cannot hide failures.
+
 ### M10. Supek cluster (only after the professor arranges access)
 
 The project does not depend on this. It is for the comparisons in M8 and later, larger models.

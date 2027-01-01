@@ -62,7 +62,7 @@ def summary(results: list[Result]) -> str:
 
 
 def choose(
-    run_dir: Path, way: str, hidden: int, pool: ProcessPoolExecutor, errors: bool
+    run_dir: Path, way: str, hidden: int, pool: ProcessPoolExecutor, errors: bool, guarded: bool
 ) -> np.ndarray:
     """The car of the last generations that parks most often in the lots for choosing.
 
@@ -70,7 +70,9 @@ def choose(
     """
     best = np.load(run_dir / "best.npz")["weights"]
     candidates = best[-CANDIDATES:]
-    runs = drive_all(candidates, list(CHOICE_LOTS), way, FULL, hidden, pool, errors=errors)
+    runs = drive_all(
+        candidates, list(CHOICE_LOTS), way, FULL, hidden, pool, errors=errors, guarded=guarded
+    )
     parked = [sum(r.end == "parked" for r in car) for car in runs]
     times = [np.mean([r.time_s for r in car]) for car in runs]
     winner = min(range(len(runs)), key=lambda i: (-parked[i], times[i]))
@@ -89,6 +91,7 @@ def main() -> None:
     args = parser.parse_args()
     info = json.loads((args.run / "config.json").read_text(encoding="utf-8"))
     way, hidden = info["way"], EvolveParkingConfig(**info["evolve"]).hidden
+    guarded = info.get("guarded", False)  # runs from before the guard drive without it
     lots = FINAL_LOTS if args.final_test else VALIDATION_LOTS
     name = "-errors" if args.errors else ""
     first = np.load(args.run / "best.npz")["weights"][0]
@@ -97,12 +100,14 @@ def main() -> None:
         if chosen_file.exists():
             chosen = np.load(chosen_file)["weights"]
         else:
-            chosen = choose(args.run, way, hidden, pool, info.get("errors", False))
+            chosen = choose(args.run, way, hidden, pool, info.get("errors", False), guarded)
             np.savez_compressed(chosen_file, weights=chosen)
         if args.final_test:
             record_test_use(f"parking {way}{name}, {args.run.name}", args.final_test)
         pair = np.array([first, chosen])
-        runs = drive_all(pair, list(lots), way, FULL, hidden, pool, errors=args.errors)
+        runs = drive_all(
+            pair, list(lots), way, FULL, hidden, pool, errors=args.errors, guarded=guarded
+        )
     report = {}
     for label, car in zip(("generation 0", "chosen car"), runs, strict=True):
         results = results_of(car, lots, way)

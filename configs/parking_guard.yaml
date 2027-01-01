@@ -1,0 +1,15 @@
+# The guard for parking: slows the car down and stops it before it touches anything.
+# Assumed values for the simulated car. Measure in M11.
+margin_m: 0.015           # free space that must always be left around the body
+# The car may only be so fast that it can still stop within the free way. This counts how fast it
+# rolls now, the time constant of the motor in configs/car.yaml, and these:
+command_delay_s: 0.15     # longest delay of a command
+speed_scale: 1.15         # the car may be this much faster than told
+filter_share: 0.4         # part of a new distance reading that counts, the rest is the old value
+steer_offset_deg: 2.0      # the wheels may be this far from where they were told to be
+# The sensors have small blind spots at the corners of the body. So things that were close are
+# remembered, and moved by how the car has driven since then. A standing car forgets nothing.
+remember_every_m: 0.015    # of driving
+remember_times: 16
+remember_within_m: 0.08   # a sensor loses a corner 3 cm beside its middle when it is 5 cm away
+slowest_mps: 0.04         # slower than this the motor does not turn, so the car stops instead
