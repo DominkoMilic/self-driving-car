@@ -62,12 +62,16 @@ def summary(results: list[Result]) -> str:
 
 
 def choose(run_dir: Path, way: str, hidden: int, pool: ProcessPoolExecutor) -> np.ndarray:
-    """The car of the last generations that parks most often in the lots for choosing."""
+    """The car of the last generations that parks most often in the lots for choosing.
+
+    If several park equally often, it is the quickest of them.
+    """
     best = np.load(run_dir / "best.npz")["weights"]
     candidates = best[-CANDIDATES:]
     runs = drive_all(candidates, list(CHOICE_LOTS), way, FULL, hidden, pool)
     parked = [sum(r.end == "parked" for r in car) for car in runs]
-    winner = int(np.argmax(parked))
+    times = [np.mean([r.time_s for r in car]) for car in runs]
+    winner = min(range(len(runs)), key=lambda i: (-parked[i], times[i]))
     generation = len(best) - len(candidates) + winner
     print(f"chosen: best car of generation {generation}, {parked[winner]} of {len(CHOICE_LOTS)}")
     return candidates[winner]
