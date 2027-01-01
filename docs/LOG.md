@@ -687,3 +687,47 @@ Backwards the car stops 10 to 20 cm before the obstacle. For parking this is too
 
 **Changed tests:** two tests said that a negative speed becomes 0. They now expect the new limit,
 because M9B changes that rule on purpose.
+
+## M9C Evolving to park: forwards (2027-01-01)
+
+Requested by the owner. **Built:** random parking lots and a simulator that moves many cars at once
+(`sim/parking.py`), the network and its score (`ml/park.py`), the evolution (`ml/evolve_parking.py`),
+the test (`ml/evaluate_parking.py`), and the parking view of the replay page.
+
+**The car** has 278 weights. It sees the 12 distance sensors, its last command, where it is as seen
+from the wanted space, and how far it has turned since the start. It controls steering and speed, in
+both directions. It does not use the camera or the safety layer. Nobody shows it how to park.
+
+**The evolution** had 300 generations of 240 cars with 8 drives each: 576,000 drives in about 30
+minutes. The lots reached full difficulty at generation 98.
+
+**Results** in lots at full difficulty that evolution never used. The best car was chosen among the last
+30 generations in 100 other lots.
+
+| 50 lots | Target | Chosen car | Best car of generation 0 |
+|---|---|---|---|
+| Validation lots | - | 50 of 50 | 2 of 50 |
+| **Final lots, used once** | 45 of 50 | **50 of 50** | 2 of 50 |
+| of these, right angle | - | 29 of 29 | 0 of 29 |
+| of these, slanted | - | 21 of 21 | 2 of 21 |
+
+Parking took 6.3 s on average and 8.1 s at most. Parked means: nothing touched, the whole body inside
+the space, within 10 degrees, and standing still for half a second.
+
+**What did not work at first.** All of this was found on training lots.
+- The first versions parked only in slanted spaces: 0 of 23 lots at a right angle, although simple fixed
+  curves can do it in 20 of 20.
+- Changing the method from mixing parents (M7A) to sep-CMA-ES did not solve this, and after 40
+  generations it was even behind (average score 29 instead of 42). The changes below did. The two
+  methods were not compared again afterwards, so it is open which one is better here.
+- The cars were told the direction to the goal. They learned to drive straight at it and arrived
+  diagonally. Now they only know where they are as seen from the space.
+- The score hardly punished standing crooked. Now one radian still to turn counts like 0.3 m.
+- Lots that became harder at a fixed speed were too fast. Now they get harder only after the car in the
+  middle of the population parks in 6 of 8 lots, and the easy lots start the car on a good way in,
+  close to the space. This is the only hint about how to park.
+
+**Limits**
+- The car knows its place exactly, and the sensors have no noise. Errors must be added before a real car.
+- Only parked cars can be hit. There are no kerbs or walls, and the other free spaces may be crossed.
+- This is one evolution with one seed. Another seed could turn out differently.

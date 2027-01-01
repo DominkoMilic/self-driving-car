@@ -2,3 +2,4 @@
 
 - 2027-01-01 00:54, `runs/m8-small/best.pt`, a786a3ac78921a6a140b866c5959591f94077754: M8 acceptance
 - 2027-01-01 01:07, `runs/m8-small/best.onnx`, b38aa61df72a6b9350e4a010b31726f8371ad5ce: M9 acceptance: the exported network must repeat the M8 result
+- 2027-01-01 04:34, `parking forwards, park-forwards-20270101-040358`, a63528676e314020cac41d2a9478722467e823ac-dirty: M9C acceptance, parking forwards

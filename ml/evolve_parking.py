@@ -87,8 +87,8 @@ class Evolution:
 
     The children are spread at random around one middle. It is the average of the better half of
     their parents, where better ones count more. The spread of every weight adapts: it grows in
-    directions where the good cars differ from the old middle, and shrinks elsewhere. Mixing two
-    parents weight by weight, as in ml/evolve.py, learned much slower here (docs/LOG.md, M9C).
+    directions where the good cars differ from the old middle, and shrinks elsewhere. So it needs no
+    hand-tuned size of the random changes, unlike ml/evolve.py.
     """
 
     def __init__(self, config: EvolveParkingConfig) -> None:
