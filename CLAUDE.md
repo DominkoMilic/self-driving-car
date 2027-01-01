@@ -2,9 +2,10 @@
 
 The full brief is `PLAN.md`. Read it before writing code. Its section 2 rules always apply.
 
-**Current milestone:** M9C (evolving to park): all three ways meet the target, waiting for the owner
-check. M9A (surround sensing) and M9B (backwards) are done.
-Still open in M9C: backwards and sideways with the errors of a real car, and one car for all ways.
+**Current milestone:** M9C (evolving to park): all three ways met the first target. Now making them
+reliable: 0 touches and at most 1 in 100 not parked in 3,000 new lots, with the errors of a real car.
+M9D (project history on the web page) is built, waiting for the owner check.
+Still open in M9C: the tuning runs for all three ways, that large test, and one car for all ways.
 Still open from M6: training on `mps`, on the owner's Mac.
 
 ## Commands
@@ -31,7 +32,10 @@ uv run python -m ml.evolve_parking --way forwards               # writes runs/pa
 uv run python -m ml.evolve_parking --way forwards --resume RUN  # continue a run that was stopped
 uv run python -m ml.evaluate_parking runs/park-forwards-<time>/ # parking test
                                                                 # both: --errors for the errors of a real car
+uv run python -m ml.evaluate_parking RUN --errors --new-lots 32000 1000 --tries 3   # large test
 uv run python -m tools.build_parking runs/park-forwards-<time>/ # parking drives for the page
+uv run python -m tools.build_history                            # numbers of the history pages
+uv run python -m tools.build_history --replays                  # and the drives you can watch there
 
 cd web && npm ci         # replay page: install
 npm run dev              # open http://localhost:3000
@@ -51,6 +55,9 @@ Run scripts as modules from the repository root, e.g. `uv run python -m tools.pl
 - `ml.evaluate --final-test REASON` uses the final test tracks, `ml.evaluate_parking --final-test
   REASON` the final lots. Only for a finished model.
 - No hardware code (`car/real.py`) until the owner starts M11.
+
+- Every new training or evolution gets an entry in `docs/history.yaml`, failed ones too. A test checks
+  this against `docs/LOG.md`. Its numbers are never typed, `tools.build_history` reads them from `runs/`.
 
 ## Conventions
 

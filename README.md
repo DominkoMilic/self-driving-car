@@ -121,6 +121,12 @@ runs, run `uv run python -m tools.build_replay` in the repository root and commi
 obstacle drives come from `uv run python -m tools.build_obstacles runs/train-<time>/best.onnx`, and the
 parking drives from `uv run python -m tools.build_parking runs/park-<way>-<time>/`.
 
+**Project history** has a timeline of everything that was trained and evolved, and a page for every run
+with its goal, settings, curve, tests and, for the parking cars, some generations to watch. Runs that failed
+are there too. **Compare** puts up to three of them side by side. The words are in `docs/history.yaml`.
+The numbers come from the files in `runs/`: `uv run python -m tools.build_history` (add `--replays` to
+record the generations again).
+
 **Deploy to Vercel:** import this repository at vercel.com/new, set **Root Directory** to `web`
 and press Deploy. Everything else is detected, and no environment variables are needed. Vercel
 then deploys every push to `main`.
