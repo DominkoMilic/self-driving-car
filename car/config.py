@@ -202,6 +202,7 @@ class SpaceFinderConfig:
     told_turn_rad: float
     neighbour_m: float
     slanted_m: float
+    least_cars: int
 
 
 @dataclass(frozen=True)

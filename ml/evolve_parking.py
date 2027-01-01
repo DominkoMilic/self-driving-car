@@ -63,6 +63,7 @@ class Setting:
     guard: bool = False  # car/parking_guard.py
     finder: bool = False  # car/space_finder.py, only useful with errors
     tries: int = 1  # car/second_try.py. Evolution only looks at the first
+    refuse: bool = False  # spaces that the car could not measure well. Only in tests
 
 
 PERFECT = Setting()
@@ -123,6 +124,7 @@ def _drive(
         guard=guard if setting.guard else None,
         finder=finder if setting.finder else None,
         tries=setting.tries,
+        refuse=setting.refuse,
     )
 
 

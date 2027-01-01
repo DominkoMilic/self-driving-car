@@ -12,6 +12,7 @@ from car.config import (
     ParkingConfig,
     ParkingErrorsConfig,
     ParkingGuardConfig,
+    SpaceFinderConfig,
     load_config,
 )
 from ml.evaluate_parking import CHOICE_LOTS, FINAL_LOTS, VALIDATION_LOTS
@@ -41,6 +42,8 @@ from sim.parking import Lot, ParkingBatch, generate_lot, random_errors
 CONFIG = load_config(EvolveParkingConfig, CONFIG_DIR / "evolve_parking.yaml")
 PARKING = load_config(ParkingConfig, CONFIG_DIR / "parking.yaml")
 ERRORS = load_config(ParkingErrorsConfig, CONFIG_DIR / "parking_errors.yaml")
+GUARD = load_config(ParkingGuardConfig, CONFIG_DIR / "parking_guard.yaml")
+FINDER = load_config(SpaceFinderConfig, CONFIG_DIR / "space_finder.yaml")
 LIMIT_S = PARKING.time_limit_s
 
 
@@ -404,3 +407,19 @@ def test_a_car_judges_by_itself_whether_it_has_parked() -> None:
     world.x, world.y, world.heading = (np.full(2, v) for v in lots[0].goal)
     assert world.in_space().tolist() == [True, True]
     assert world.in_space(believed=True).tolist() == [True, False]
+
+
+def test_only_a_sideways_car_refuses_a_space_that_it_has_not_measured() -> None:
+    def ends(way: str, refuse: bool) -> set[str]:
+        lots = [generate_lot(seed, way, PARKING) for seed in range(8)]
+        weights = np.zeros((8, one_network(CONFIG.hidden)))
+        weights[:, -1] = -5.0  # the command for the speed, whatever it sees
+        errors = random_errors(list(range(8)), ERRORS)
+        runs = park_all(
+            weights, lots, CONFIG.hidden, errors=errors, guard=GUARD, finder=FINDER, refuse=refuse
+        )
+        assert all(run.x[-1] <= run.x[0] + 0.01 for run in runs)  # they reverse at once
+        return {run.end for run in runs}
+
+    assert ends("sideways", refuse=True) == {"refused"}
+    assert "refused" not in ends("sideways", refuse=False) | ends("backwards", refuse=True)
