@@ -1,10 +1,18 @@
+import dataclasses
 import math
 
 import numpy as np
 import pytest
 
 from car.config import CONFIG_DIR, CarConfig, DistanceRingConfig, load_config
-from car.surround import PathSensor, free_path_m, ring_zones, slice_rad
+from car.surround import (
+    PathSensor,
+    free_path_m,
+    free_space_m,
+    ring_zones,
+    slice_rad,
+    warning_level,
+)
 from sim.obstacles import (
     CAR_FRONT_M,
     CAR_HALF_WIDTH_M,
@@ -45,17 +53,80 @@ class FixedRing:
 
 def test_the_ring_touches_the_body_of_the_car() -> None:
     zones = ring_zones(RING)
-    assert len(zones) == RING.sensors * RING.zones == 48
+    assert len(zones) == RING.sensors * RING.zones == 96
     assert max(z.forward_m for z in zones) == pytest.approx(CAR_FRONT_M)
     assert min(z.forward_m for z in zones) == pytest.approx(CAR_REAR_M)
     assert max(z.left_m for z in zones) == pytest.approx(CAR_HALF_WIDTH_M)
     assert min(z.left_m for z in zones) == pytest.approx(-CAR_HALF_WIDTH_M)
 
 
-def test_the_slices_cover_the_whole_circle_once() -> None:
-    angles = np.array([z.angle_rad for z in ring_zones(RING)])
-    assert np.diff(angles) == pytest.approx(slice_rad(RING))
-    assert len(angles) * slice_rad(RING) == pytest.approx(2 * math.pi)
+def test_neighbouring_sensors_overlap_by_half() -> None:
+    zones = ring_zones(RING)
+    half = slice_rad(RING) / 2
+    for i in range(RING.sensors):
+        own = [z.angle_rad for z in zones[i * RING.zones : (i + 1) * RING.zones]]
+        middle = math.radians(30 * i)
+        assert min(own) - half == pytest.approx(middle - math.radians(30))
+        assert max(own) + half == pytest.approx(middle + math.radians(30))
+
+
+def placed_at_gap(degrees: float, gap: float, radius: float) -> Obstacle:
+    """An obstacle in a direction from the middle of the car, with a free space to the body."""
+    angle = math.radians(degrees)
+    near, far = 0.0, 3.0
+    while far - near > 1e-6:
+        middle = (near + far) / 2
+        place = placed(0.085 + middle * math.cos(angle), middle * math.sin(angle))
+        obstacle = dataclasses.replace(place, radius_m=radius)
+        if gap_m(obstacle, STATE) < gap:
+            near = middle
+        else:
+            far = middle
+    return obstacle
+
+
+@pytest.mark.parametrize("gap", [0.05, 0.10, 0.50, 1.00])
+def test_a_2_cm_object_is_seen_in_all_360_directions(gap: float) -> None:
+    for degrees in range(360):
+        assert min(ring(placed_at_gap(degrees, gap, 0.01)).read()) < RING.max_range_m, degrees
+
+
+def nearest_space(obstacle: Obstacle) -> float:
+    return min(s for s in free_space_m(ring(obstacle).read(), RING) if s is not None)
+
+
+def test_free_space_is_measured_from_the_body() -> None:
+    rng = np.random.default_rng(0)
+    for _ in range(1000):
+        gap = rng.uniform(0.0, 0.5)
+        error = nearest_space(placed_at_gap(rng.uniform(0, 360), gap, 0.08)) - gap
+        assert -0.05 <= error <= 0.01
+
+
+def test_known_blind_spot_for_thin_objects_at_the_corners() -> None:
+    """A 2 cm object that nearly touches a front corner can be missed. See docs/LOG.md."""
+    assert nearest_space(placed_at_gap(12, 0.01, 0.01)) == RING.max_range_m
+    assert nearest_space(placed_at_gap(12, 0.01, 0.04)) == pytest.approx(0.01, abs=0.01)
+
+
+def test_the_sensor_on_the_side_of_the_obstacle_reports_it() -> None:
+    for sensor in range(RING.sensors):
+        spaces = free_space_m(ring(placed_at_gap(30 * sensor, 0.2, 0.08)).read(), RING)
+        assert spaces[sensor] == pytest.approx(0.2, abs=0.03)
+        assert spaces[(sensor + 6) % RING.sensors] == RING.max_range_m
+
+
+def test_a_broken_sensor_reports_no_free_space() -> None:
+    readings: list[float | None] = [RING.max_range_m] * (RING.sensors * RING.zones)
+    readings[2 * RING.zones + 1] = None
+    spaces = free_space_m(readings, RING)
+    assert spaces[2] is None
+    assert all(s == RING.max_range_m for i, s in enumerate(spaces) if i != 2)
+
+
+def test_warning_levels_rise_when_closer() -> None:
+    gaps = (0.51, 0.50, 0.30, 0.20, 0.10, 0.08, 0.0)
+    assert [warning_level(g, RING) for g in gaps] == [0, 1, 2, 3, 4, 5, 5]
 
 
 @pytest.mark.parametrize("degrees", range(0, 360, 10))

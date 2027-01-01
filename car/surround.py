@@ -1,4 +1,4 @@
-"""What a ring of distance sensors says about the path that the car is about to drive.
+"""What a ring of distance sensors says about the space around the car and about its path.
 
 Each sensor has one or more zones. A zone covers a slice of the circle and only reports the
 nearest distance in it, not where in the slice it is. So the obstacle is assumed to be at the
@@ -40,7 +40,43 @@ def ring_zones(config: DistanceRingConfig) -> list[Zone]:
 
 
 def slice_rad(config: DistanceRingConfig) -> float:
-    return 2 * math.pi / (config.sensors * config.zones)
+    """Width of one zone. Sensors see more than their share of the circle, so they overlap."""
+    return config.view_rad / config.zones
+
+
+def body_gap_m(x: float, y: float, config: DistanceRingConfig) -> float:
+    """Free space between the car's body, seen as a rectangle, and a point."""
+    beyond_x = max(abs(x - config.center_forward_m) - config.half_length_m, 0.0)
+    beyond_y = max(abs(y) - config.half_width_m, 0.0)
+    return math.hypot(beyond_x, beyond_y)
+
+
+def free_space_m(
+    readings: Sequence[float | None], config: DistanceRingConfig
+) -> list[float | None]:
+    """For every sensor, the free space from the body to the nearest thing that it sees.
+
+    The sensors sit inside the corners of the body, so a reading alone is not this distance.
+    The maximum range means that nothing was seen, None that the sensor does not work.
+    """
+    zones = ring_zones(config)
+    spaces: list[float | None] = []
+    for first in range(0, len(zones), config.zones):
+        own = slice(first, first + config.zones)
+        values = [r for r in readings[own] if is_valid(r)]
+        if len(values) < config.zones:
+            spaces.append(None)
+            continue
+        places = possible_places(values, zones[own], config)
+        spaces.append(
+            min((body_gap_m(x, y, config) for x, y in places), default=config.max_range_m)
+        )
+    return spaces
+
+
+def warning_level(space_m: float, config: DistanceRingConfig) -> int:
+    """0 when the way is free, up to the number of limits when something is very close."""
+    return sum(space_m <= limit for limit in config.level_limits_m)
 
 
 class PathSensor:

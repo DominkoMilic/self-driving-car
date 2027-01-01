@@ -98,13 +98,14 @@ class DistanceSensorConfig:
 @dataclass(frozen=True)
 class DistanceRingConfig:
     sensors: int
+    view_rad: float
     zones: int
     center_forward_m: float
     half_length_m: float
     half_width_m: float
     max_range_m: float
-    rays: int
     clearance_m: float
+    level_limits_m: tuple[float, float, float, float, float]
 
 
 @dataclass(frozen=True)

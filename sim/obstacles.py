@@ -79,22 +79,37 @@ class RingSensor:
         self._max_range_m = config.max_range_m
         self._obstacles = obstacles
         self._car_state = car_state
-        half = slice_rad(config) / 2
-        self._zones = [
-            (
-                (z.forward_m, z.left_m),
-                np.linspace(z.angle_rad - half, z.angle_rad + half, config.rays),
-            )
-            for z in ring_zones(config)
-        ]
+        self._zones = ring_zones(config)
+        self._slice_rad = slice_rad(config)
 
     def read(self) -> list[float]:
         """Distances in metres. The maximum range means nothing was seen."""
-        state = self._car_state()
-        return [
-            nearest_hit_m(self._obstacles, state, place, angles, self._max_range_m)
-            for place, angles in self._zones
+        s = self._car_state()
+        places = [
+            (*in_car_frame(o, s.x_m, s.y_m, s.heading_rad), o.radius_m) for o in self._obstacles
         ]
+        width = self._slice_rad
+        readings = []
+        for z in self._zones:
+            hits = (
+                nearest_in_slice_m(x - z.forward_m, y - z.left_m, radius, z.angle_rad, width)
+                for x, y, radius in places
+            )
+            readings.append(min(hits, default=math.inf))
+        return [min(reading, self._max_range_m) for reading in readings]
+
+
+def nearest_in_slice_m(x: float, y: float, radius: float, angle: float, width: float) -> float:
+    """Distance from the origin to the nearest point of a circle inside a slice of directions."""
+    distance = math.hypot(x, y)
+    if distance <= radius:
+        return 0.0
+    turn = math.remainder(math.atan2(y, x) - angle, 2 * math.pi)
+    if abs(turn) <= width / 2:
+        return distance - radius
+    edge = angle + math.copysign(width / 2, turn)
+    hit = ray_hit_m(x, y, radius, edge)
+    return math.inf if hit is None else hit
 
 
 def nearest_hit_m(
