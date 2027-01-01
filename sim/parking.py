@@ -439,6 +439,12 @@ class ParkingBatch:
         squared = np.where(inside & (low <= high), squared, np.float32(SEEN_M**2))
         return np.minimum(np.sqrt(squared.min(axis=2)), SEEN_M)
 
+    def readings_of_all(self, wanted: np.ndarray) -> np.ndarray:
+        """Like `readings`, with a row for every car. Cars that are not `wanted` see nothing."""
+        every = np.full((len(self.x), len(self._zone_places)), SEEN_M)
+        every[wanted] = self.readings(wanted)
+        return every
+
     def free_space_m(self, wanted: np.ndarray | None = None) -> np.ndarray:
         """Like `car.surround.free_space_m`, but for all cars: one value per sensor.
 
@@ -447,10 +453,10 @@ class ParkingBatch:
         if wanted is None:
             wanted = np.ones(len(self.x), dtype=bool)
         spaces = np.full((len(self.x), self._ring.sensors), SEEN_M)
-        spaces[wanted] = self._spaces(self.readings(wanted))
+        spaces[wanted] = self.spaces(self.readings(wanted))
         return spaces
 
-    def _spaces(self, readings: np.ndarray) -> np.ndarray:
+    def spaces(self, readings: np.ndarray) -> np.ndarray:
         c = self._ring
         place = self._zone_places[None, :, None, :] + readings[..., None, None] * self._fan[None]
         beyond_x = np.maximum(np.abs(place[..., 0] - c.center_forward_m) - c.half_length_m, 0.0)

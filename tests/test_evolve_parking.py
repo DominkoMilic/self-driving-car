@@ -9,6 +9,7 @@ from car.config import (
     EvolveParkingConfig,
     ParkingConfig,
     ParkingErrorsConfig,
+    ParkingGuardConfig,
     load_config,
 )
 from ml.evaluate_parking import CHOICE_LOTS, FINAL_LOTS, VALIDATION_LOTS
@@ -329,3 +330,16 @@ def test_errors_change_the_drive_but_are_the_same_for_every_car_of_a_lot() -> No
     np.testing.assert_allclose(a.x, b.x)
     n = min(len(a.x), len(plain.x))
     assert np.abs(a.x[:n] - plain.x[:n]).max() > 0.005
+
+
+def test_cars_with_the_guard_touch_nothing_whatever_they_do() -> None:
+    """Random networks with the errors of a real car. Without the guard, many of them crash."""
+    guard = load_config(ParkingGuardConfig, CONFIG_DIR / "parking_guard.yaml")
+    seeds = list(range(120))
+    some = [generate_lot(seed, "backwards", PARKING) for seed in seeds]
+    weights = np.random.default_rng(3).normal(0, 0.6, (120, weight_count(CONFIG.hidden)))
+    wrong = random_errors(seeds, ERRORS)
+    free = park_all(weights, some, CONFIG.hidden, errors=wrong)
+    guarded = park_all(weights, some, CONFIG.hidden, errors=wrong, guard=guard)
+    assert sum(run.end == "hit" for run in free) > 10
+    assert sum(run.end == "hit" for run in guarded) == 0

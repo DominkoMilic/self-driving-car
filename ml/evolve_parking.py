@@ -31,6 +31,7 @@ from car.config import (
     EvolveParkingConfig,
     ParkingConfig,
     ParkingErrorsConfig,
+    ParkingGuardConfig,
     load_config,
 )
 from ml.dataset import git_commit
@@ -76,6 +77,7 @@ def _drive(
     difficulty: Difficulty,
     hidden: int,
     errors: bool,
+    guarded: bool,
 ) -> list[ParkingRun]:
     config = load_config(ParkingConfig, CONFIG_DIR / "parking.yaml")
     own = [difficulty[0 if whole else 1] for whole in whole_ways]
@@ -83,11 +85,13 @@ def _drive(
         generate_lot(seed, way, config, *rest)
         for seed, *rest in zip(seeds, own, whole_ways, strict=True)
     ]
+    guard = load_config(ParkingGuardConfig, CONFIG_DIR / "parking_guard.yaml") if guarded else None
     if not errors:
-        return park_all(weights, lots, hidden)
+        return park_all(weights, lots, hidden, guard=guard)
     ranges = load_config(ParkingErrorsConfig, CONFIG_DIR / "parking_errors.yaml")
     # The errors grow with the difficulty
-    return park_all(weights, lots, hidden, errors=random_errors(seeds, ranges, np.array(own)))
+    wrong = random_errors(seeds, ranges, np.array(own))
+    return park_all(weights, lots, hidden, errors=wrong, guard=guard)
 
 
 def drive_all(
@@ -99,6 +103,7 @@ def drive_all(
     pool: Executor,
     whole: list[bool] | None = None,
     errors: bool = False,
+    guarded: bool = False,
 ) -> list[list[ParkingRun]]:
     """Every car parks in every lot. `whole` lots start at the beginning of the way."""
     weights = np.repeat(population, len(seeds), axis=0)
@@ -114,6 +119,7 @@ def drive_all(
             difficulty,
             hidden,
             errors,
+            guarded,
         )
         for i in range(0, len(every), CHUNK)
     ]
@@ -234,20 +240,31 @@ def evolve(
     run_dir: Path,
     workers: int | None = None,
     errors: bool = False,
+    guarded: bool = True,
+    start_from: Path | None = None,
+    start_difficulty: float = 0.0,
 ) -> list[dict[str, float]]:
-    """Continues where it stopped if `run_dir` already has generations."""
+    """Continues where it stopped if `run_dir` already has generations.
+
+    `start_from`: another run. Generation 0 is then spread around the middle of its last one.
+    """
     (run_dir / "population").mkdir(parents=True, exist_ok=True)
     limit = load_config(ParkingConfig, CONFIG_DIR / "parking.yaml").time_limit_s
     info = {
         "way": way,
         "errors": errors,
+        "guarded": guarded,
+        "start_from": str(start_from) if start_from else None,
         "evolve": asdict(config),
         "weights": weight_count(config.hidden, NETWORKS[way]),
         "git_commit": git_commit(),
     }
     (run_dir / "config.json").write_text(json.dumps(info, indent=2) + "\n", encoding="utf-8")
     evolution = Evolution(config, NETWORKS[way])
-    difficulty: Difficulty = (0.0, 0.0)
+    difficulty: Difficulty = (start_difficulty, start_difficulty)
+    if start_from:
+        last = sorted((start_from / "population").glob("*.npy"))[-1]
+        evolution.middle = np.load(last)[0].astype(float)  # car 0 is the middle
     stats: list[dict[str, float]] = []
     best: list[np.ndarray] = []
     if (run_dir / "state.npz").exists():
@@ -263,7 +280,9 @@ def evolve(
             population = evolution.population(generation)
             seeds = lots_for(generation, way, config)
             whole = whole_ways(difficulty, config)
-            runs = drive_all(population, seeds, way, difficulty, config.hidden, pool, whole, errors)
+            runs = drive_all(
+                population, seeds, way, difficulty, config.hidden, pool, whole, errors, guarded
+            )
             every = scores_of([run for car in runs for run in car], config, limit)
             scores = every.reshape(len(runs), -1).mean(axis=1)
             evolution.learn(population, scores, generation)
@@ -327,6 +346,10 @@ def main() -> None:
     parser.add_argument(
         "--errors", action="store_true", help="with the errors of a real car, parking_errors.yaml"
     )
+    parser.add_argument(
+        "--start-from", type=Path, metavar="RUN", help="begin with the cars of this finished run"
+    )
+    parser.add_argument("--start-difficulty", type=float, default=0.0, help="0 to 1")
     parser.add_argument("--resume", type=Path, metavar="RUN", help="continue this run")
     args = parser.parse_args()
     config = load_config(EvolveParkingConfig, args.config)
@@ -336,14 +359,32 @@ def main() -> None:
         same = replace(config, generations=old.generations, near_until=old.near_until)
         if same != old or info["way"] != args.way:
             raise SystemExit("only `generations` and `near_until` may differ from the old run")
-        evolve(config, args.way, args.resume, args.workers, info.get("errors", False))
+        errors, guarded = info.get("errors", False), info.get("guarded", False)
+        source = info.get("start_from")
+        evolve(
+            config,
+            args.way,
+            args.resume,
+            args.workers,
+            errors,
+            guarded,
+            start_from=Path(source) if source else None,
+        )
         return
     run_dir = args.runs_dir / time.strftime(
         f"park-{args.way}{'-errors' if args.errors else ''}-%Y%m%d-%H%M%S"
     )
     weights = weight_count(config.hidden, NETWORKS[args.way])
     print(f"{run_dir}: {config.population} cars with {weights} weights each")
-    evolve(config, args.way, run_dir, args.workers, args.errors)
+    evolve(
+        config,
+        args.way,
+        run_dir,
+        args.workers,
+        args.errors,
+        start_from=args.start_from,
+        start_difficulty=args.start_difficulty,
+    )
 
 
 if __name__ == "__main__":

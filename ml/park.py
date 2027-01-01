@@ -31,10 +31,12 @@ from car.config import (
     DistanceRingConfig,
     EvolveParkingConfig,
     ParkingConfig,
+    ParkingGuardConfig,
     load_config,
 )
+from car.parking_guard import ParkingGuard
 from ml.shortest_way import shortest_way_m
-from sim.parking import Errors, Lot, ParkingBatch
+from sim.parking import SEEN_M, Errors, Lot, ParkingBatch
 
 NEAR_M = 0.5
 INPUTS = 20
@@ -145,8 +147,12 @@ def park_all(
     ring: DistanceRingConfig | None = None,
     config: ParkingConfig | None = None,
     errors: Errors | None = None,
+    guard: ParkingGuardConfig | None = None,
 ) -> list[ParkingRun]:
-    """Row i of the weights drives in lot i, until it has parked, hits something or runs late."""
+    """Row i of the weights drives in lot i, until it has parked, hits something or runs late.
+
+    With a `guard`, it cannot drive faster than car/parking_guard.py allows.
+    """
     car = car or load_config(CarConfig, CONFIG_DIR / "car.yaml")
     ring = ring or load_config(DistanceRingConfig, CONFIG_DIR / "distance_ring.yaml")
     config = config or load_config(ParkingConfig, CONFIG_DIR / "parking.yaml")
@@ -158,6 +164,7 @@ def park_all(
     if errors:
         delay = np.rint(errors.delay_s * car.control_rate_hz).astype(int)
         rngs = [np.random.default_rng([lot.seed, 12]) for lot in lots]
+    guarding = ParkingGuard(count, guard, ring, car, world.steer, world.speed) if guard else None
     sent = [(steering, speed)] * (1 + int(delay.max()))  # the newest command first
     everyone = np.arange(count)
     steps = np.zeros(count, dtype=int)
@@ -176,10 +183,20 @@ def park_all(
     for _ in range(round(config.time_limit_s * car.control_rate_hz)):
         if not moving.any():
             break
-        spaces = world.free_space_m(moving)
-        if errors:
-            noise = np.stack([rng.standard_normal(spaces.shape[1]) for rng in rngs])
-            spaces = np.maximum(spaces + errors.sensor_noise_m[:, None] * noise, 0.0)
+        if guarding:
+            readings = world.readings_of_all(moving)
+            if errors:  # every zone has its own noise, if it sees something
+                noise = np.stack([rng.standard_normal(readings.shape[1]) for rng in rngs])
+                noisy = np.maximum(readings + errors.sensor_noise_m[:, None] * noise, 0.0)
+                readings = np.where(readings < SEEN_M, np.minimum(noisy, SEEN_M), readings)
+            readings = guarding.smooth(readings)
+            spaces = np.full((count, ring.sensors), SEEN_M)
+            spaces[moving] = world.spaces(readings[moving])
+        else:
+            spaces = world.free_space_m(moving)
+            if errors:
+                noise = np.stack([rng.standard_normal(spaces.shape[1]) for rng in rngs])
+                spaces = np.maximum(spaces + errors.sensor_noise_m[:, None] * noise, 0.0)
         turned = world.heading - start
         move += (direction != 0) & (np.sign(speed) != direction)  # stopped, or the other direction
         direction = np.sign(speed)
@@ -188,6 +205,8 @@ def park_all(
         inputs = network_inputs(spaces, steering, speed, goal, turned, side)
         mirrored, speed = commands(weights, inputs, hidden, move)
         steering = -side * mirrored
+        if guarding:
+            steering, speed = guarding.limit(readings, steering, np.where(moving, speed, 0.0))
         for name, value in zip(
             log, (world.x, world.y, world.heading, steering, spaces), strict=True
         ):
@@ -195,7 +214,11 @@ def park_all(
         steps += moving
         sent = [(steering, speed), *sent[:-1]]
         late_steering, late_speed = np.array(sent)[delay, :, everyone].T
+        x, y, heading = world.x, world.y, world.heading
         world.advance(late_steering, late_speed, moving)
+        if guarding:
+            dx, dy, cos, sin = world.x - x, world.y - y, np.cos(heading), np.sin(heading)
+            guarding.moved(dx * cos + dy * sin, -dx * sin + dy * cos, world.heading - heading)
         been_there = been_there | (world.x >= turns[:, 0] - TURN_EARLIER_M)
         still = np.where((speed == 0) & (np.abs(world.speed) < 0.001), still + 1, 0)
         distance = distance_to_goal(world.goal_in_car_frame())

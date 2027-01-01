@@ -174,6 +174,19 @@ class EvolveConfig:
 
 
 @dataclass(frozen=True)
+class ParkingGuardConfig:
+    margin_m: float
+    command_delay_s: float
+    speed_scale: float
+    filter_share: float
+    steer_offset_rad: float
+    remember_every_m: float
+    remember_times: int
+    remember_within_m: float
+    slowest_mps: float
+
+
+@dataclass(frozen=True)
 class ParkingErrorsConfig:
     place_error_m: float
     place_error_turn_rad: float

@@ -111,6 +111,7 @@ def build(run_dir: Path, output: Path) -> None:
     best_weights = np.load(run_dir / "best.npz")["weights"]
     recorder = Recorder(way, config, parking.time_limit_s)
     numbers = shown_generations(len(stats))
+    extra = {"errors": info.get("errors", False), "guarded": info.get("guarded", False)}
     generations, showcase = [], []
     with ProcessPoolExecutor(os.cpu_count(), mp_context=get_context("spawn")) as pool:
         for g in numbers:
@@ -118,7 +119,13 @@ def build(run_dir: Path, output: Path) -> None:
             best = int(np.flatnonzero((population == best_weights[g]).all(axis=1))[0])
             cars = chosen_cars(g, len(population), best)
             runs = drive_all(
-                population[cars], SHOWCASE_LOTS[:LOTS_FOR_ALL], way, FULL, config.hidden, pool
+                population[cars],
+                SHOWCASE_LOTS[:LOTS_FOR_ALL],
+                way,
+                FULL,
+                config.hidden,
+                pool,
+                **extra,
             )
             entries = [
                 {**recorder.entry(own), "parents": [], "number": i}
@@ -126,7 +133,7 @@ def build(run_dir: Path, output: Path) -> None:
             ]
             generations.append({"cars": entries, "expert": []})
             best_runs = drive_all(
-                population[best : best + 1], SHOWCASE_LOTS, way, FULL, config.hidden, pool
+                population[best : best + 1], SHOWCASE_LOTS, way, FULL, config.hidden, pool, **extra
             )
             showcase.append(recorder.entry(best_runs[0]))
 
