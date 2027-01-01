@@ -377,10 +377,11 @@ class ParkingBatch:
         """The cars now think that their goals are here: x, y and heading."""
         self._believed_goal = goal
 
-    def in_space(self, believed: bool = False) -> np.ndarray:
+    def in_space(self, believed: bool = False, spare_m: float = 0.0) -> np.ndarray:
         """Whether the whole body is inside the wanted space and points the right way.
 
         `believed`: whether the car thinks so. It does not know exactly where the space is.
+        `spare_m`: with so much room left to every line.
         """
         goal = self._believed_goal if believed else self._goal
         turn = self.in_car_frame(goal)[2]
@@ -392,8 +393,8 @@ class ParkingBatch:
         along, across = np.abs(dx * c + dy * s), np.abs(-dx * s + dy * c)
         reach_along = CAR_HALF_LENGTH_M * cos + CAR_HALF_WIDTH_M * sin
         reach_across = CAR_HALF_LENGTH_M * sin + CAR_HALF_WIDTH_M * cos
-        inside = (along + reach_along <= self._space[:, 2]) & (
-            across + reach_across <= self._space[:, 3]
+        inside = (along + reach_along + spare_m <= self._space[:, 2]) & (
+            across + reach_across + spare_m <= self._space[:, 3]
         )
         return inside & (np.abs(turn) <= self._config.parked_angle_rad)
 

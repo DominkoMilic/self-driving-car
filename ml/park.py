@@ -249,7 +249,9 @@ def park_all(
         been_there = been_there | (world.x >= turns[:, 0] - TURN_EARLIER_M)
         still = np.where((speed == 0) & (np.abs(world.speed) < 0.001), still + 1, 0)
         distance = distance_to_goal(world.goal_in_car_frame())
-        content = world.in_space(believed=True) if finding else np.ones(count, dtype=bool)
+        content = np.ones(count, dtype=bool)
+        if finding:
+            content = world.in_space(believed=True, spare_m=finder.spare_m)
         stuck = still >= STUCK_S * car.control_rate_hz
         for end, now in (
             ("hit", world.hit),

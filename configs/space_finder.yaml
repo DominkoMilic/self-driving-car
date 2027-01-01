@@ -13,3 +13,5 @@ told_m: 0.017             # the place that the car was told. 0.03 at most, see p
 told_turn_deg: 1.7
 neighbour_m: 0.0095       # parked cars do not stand exactly in the middle of their spaces
 slanted_m: 0.020          # and the corners of slanted cars are harder to measure
+# The car does not know the place exactly, so it is only content with this much room to every line:
+spare_m: 0.01
