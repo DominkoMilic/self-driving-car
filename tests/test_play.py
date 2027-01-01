@@ -48,6 +48,14 @@ def test_speed_stays_within_limits() -> None:
     assert (fast.speed, slow.speed) == (1.2, 0.0)
 
 
+def test_b_drives_backwards_and_down_stops() -> None:
+    command = Command(0.0, 0.3)
+    for _ in range(40):
+        command = next_command(command, {pygame.K_b}, 0.05, 1.2, 0.5)
+    assert command.speed == -0.5
+    assert next_command(command, {pygame.K_DOWN}, 0.05, 1.2, 0.5).speed == 0.0
+
+
 def test_keys_drive_stop_and_reset_the_car(game: Game) -> None:
     press(game, pygame.K_UP)
     press(game, pygame.K_LEFT)

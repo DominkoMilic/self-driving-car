@@ -20,7 +20,6 @@ from sim.obstacles import (
     Obstacle,
     RingSensor,
     gap_m,
-    in_car_frame,
 )
 from sim.physics import CarState
 
@@ -142,37 +141,54 @@ def test_an_obstacle_is_seen_in_every_direction(degrees: int) -> None:
     assert abs(math.atan2(math.sin(turn), math.cos(turn))) < math.radians(25)
 
 
-def first_contact_m(x: float, y: float, wheel_rad: float) -> float | None:
+def first_contact_m(x: float, y: float, wheel_rad: float, way: int) -> float | None:
     """Drive the curve in steps of 1 mm until the body, with its clearance, holds the point."""
-    side = CAR_HALF_WIDTH_M + RING.clearance_m
-    curve = math.tan(wheel_rad) / CAR.wheelbase_m
-    for distance in np.arange(0.0, 1.2, 0.001):
+    beside = CAR_REAR_M <= x <= CAR_FRONT_M and abs(y) <= CAR_HALF_WIDTH_M + RING.clearance_m
+    side = CAR_HALF_WIDTH_M + (0.0 if beside else RING.clearance_m)
+    distance = np.arange(0.0, 1.2, 0.001) * way
+    if wheel_rad == 0.0:
+        px, py, turn = distance, 0.0 * distance, 0.0 * distance
+    else:
+        curve = math.tan(wheel_rad) / CAR.wheelbase_m
         turn = curve * distance
-        straight = abs(curve) < 1e-9
-        px = distance if straight else math.sin(turn) / curve
-        py = 0.0 if straight else (1 - math.cos(turn)) / curve
-        forward, left = in_car_frame(Obstacle(x, y), px, py, turn)
-        if 0.0 <= forward <= CAR_FRONT_M and abs(left) <= side:
-            return float(distance)
-    return None
+        px, py = np.sin(turn) / curve, (1 - np.cos(turn)) / curve
+    forward = (x - px) * np.cos(turn) + (y - py) * np.sin(turn)
+    left = -(x - px) * np.sin(turn) + (y - py) * np.cos(turn)
+    touched = (forward >= CAR_REAR_M) & (forward <= CAR_FRONT_M) & (np.abs(left) <= side)
+    return float(abs(distance[np.argmax(touched)])) if touched.any() else None
 
 
+@pytest.mark.parametrize("backwards", [False, True])
 @pytest.mark.parametrize("steering", [0.0, 0.2, -0.2, 0.6, -0.6, 1.0, -1.0])
-def test_free_path_matches_driving_the_curve(steering: float) -> None:
+def test_free_path_matches_driving_the_curve(steering: float, backwards: bool) -> None:
     wheel_rad = steering * CAR.max_steer_rad
+    way = -1 if backwards else 1
     rng = np.random.default_rng(0)
     hits = 0
-    for _ in range(60):
-        x, y = rng.uniform(CAR_FRONT_M + 0.01, 0.9), rng.uniform(-0.5, 0.5)
-        expected = first_contact_m(x, y, wheel_rad)
-        actual = free_path_m(x, y, wheel_rad, CAR.wheelbase_m, RING)
-        if expected is None:
-            # The edge of the swept road may be met within the step size
-            assert actual is None or actual > 1.19 or first_contact_m(x, y * 1.01, wheel_rad)
-        else:
+    for _ in range(400):
+        x, y = rng.uniform(-0.9, 0.9), rng.uniform(-0.5, 0.5)
+        actual = free_path_m(x, y, wheel_rad, CAR.wheelbase_m, RING, backwards)
+        expected = first_contact_m(x, y, wheel_rad, way)
+        if expected is not None:
             hits += 1
-            assert actual == pytest.approx(expected, abs=0.01)
-    assert hits >= 5
+            # A corner that is only brushed may fall between two steps
+            assert actual is not None and actual <= expected + 1e-6
+            near = [first_contact_m(x, y + d, wheel_rad, way) for d in (-0.001, 0.0, 0.001)]
+            assert any(n is not None and abs(n - actual) < 0.04 for n in near)
+        elif actual is not None and actual < 1.19:
+            moved = [first_contact_m(x, y + d, wheel_rad, way) for d in (-0.002, 0.002)]
+            assert any(m is not None for m in moved)
+    assert hits >= 30
+
+
+def test_the_front_swings_out_when_driving_backwards() -> None:
+    """Something beside the front is touched, although the car drives away from it."""
+    beside_the_front = (0.15, -CAR_HALF_WIDTH_M - 0.015)
+    left = CAR.max_steer_rad
+    straight = free_path_m(*beside_the_front, 0.0, CAR.wheelbase_m, RING, backwards=True)
+    assert straight is None
+    swing = free_path_m(*beside_the_front, left, CAR.wheelbase_m, RING, backwards=True)
+    assert swing is not None and swing < 0.1
 
 
 @pytest.mark.parametrize("side", [1, -1])
@@ -186,6 +202,14 @@ def test_only_what_is_on_the_path_counts(side: int) -> None:
     assert path(in_the_bend).read(-side * 0.6) == RING.max_range_m
     assert path(placed(-0.5, 0.0)).read(0.0) == RING.max_range_m  # behind
     assert path().read(0.0) == RING.max_range_m
+
+
+def test_backwards_only_what_is_behind_counts() -> None:
+    behind = placed(-0.5, 0.0)
+    free = path(behind).read(0.0, backwards=True)
+    assert free == pytest.approx(0.5 - 0.08 + CAR_REAR_M, abs=0.03)
+    assert path(placed(-0.6, 0.0)).read(0.9, backwards=True) == RING.max_range_m  # goes around
+    assert path(placed(0.6, 0.0)).read(0.0, backwards=True) == RING.max_range_m
 
 
 def test_any_invalid_reading_makes_the_result_invalid() -> None:

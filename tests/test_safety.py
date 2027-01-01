@@ -13,6 +13,8 @@ CONFIG = load_config(SafetyConfig, CONFIG_DIR / "safety.yaml")
 PERIOD_S = 0.05
 FAR_M = 5.0
 STRAIGHT = Command(0.0, 1.0)
+BACK = Command(0.0, -0.4)
+BOTH_WAYS = pytest.mark.parametrize("drive", [STRAIGHT, BACK])
 
 
 def layer() -> SafetyLayer:
@@ -25,35 +27,39 @@ def check(
     return safety.check(command, now - age, distance, now)
 
 
-def test_normal_command_passes_unchanged() -> None:
-    assert check(layer(), Command(0.2, 0.9)) == Command(0.2, 0.9)
+@BOTH_WAYS
+def test_normal_command_passes_unchanged(drive: Command) -> None:
+    command = Command(0.2, drive.speed)
+    assert check(layer(), command) == command
 
 
+@BOTH_WAYS
 @pytest.mark.parametrize("sign", [1, -1])
-def test_steering_is_limited(sign: int) -> None:
+def test_steering_is_limited(sign: int, drive: Command) -> None:
     safety = layer()
     for _ in range(10):
-        command = check(safety, Command(3.0 * sign, 1.0))
+        command = check(safety, Command(3.0 * sign, drive.speed))
     assert command.steering == sign
 
 
+@BOTH_WAYS
 @pytest.mark.parametrize("sign", [1, -1])
-def test_steering_rate_is_limited(sign: int) -> None:
+def test_steering_rate_is_limited(sign: int, drive: Command) -> None:
     safety = layer()
     step = CONFIG.max_steering_rate_per_s * PERIOD_S
-    assert check(safety, Command(sign, 1.0)).steering == pytest.approx(step * sign)
-    assert check(safety, Command(-sign, 1.0)).steering == pytest.approx(0.0)
+    assert check(safety, Command(sign, drive.speed)).steering == pytest.approx(step * sign)
+    assert check(safety, Command(-sign, drive.speed)).steering == pytest.approx(0.0)
 
 
 def test_speed_is_limited() -> None:
     assert check(layer(), Command(0.0, 9.0)).speed == CONFIG.max_speed_mps
-    assert check(layer(), Command(0.0, -1.0)).speed == 0.0
+    assert check(layer(), Command(0.0, -9.0)).speed == -CONFIG.max_reverse_mps
 
 
-@pytest.mark.parametrize("speed", [0.6, 1.2])
+@pytest.mark.parametrize("speed", [0.6, 1.2, -0.2, -0.5])
 def test_stops_for_an_obstacle_closer_than_the_formula(speed: float) -> None:
     c = CONFIG
-    needed = c.margin_m + speed * c.delay_s + speed**2 / (2 * c.braking_mps2)
+    needed = c.margin_m + abs(speed) * c.delay_s + speed**2 / (2 * c.braking_mps2)
     command = Command(0.0, speed)
     assert check(layer(), command, distance=needed + 0.001) == command
     safety = layer()
@@ -68,13 +74,44 @@ def test_obstacle_rule_remembers_recent_higher_speed() -> None:
     safety = layer()
     check(safety, Command(0.0, 1.2), now=10.0)
     assert check(safety, Command(0.0, 0.6), distance=distance, now=10.1) is None
+    safety = layer()
+    check(safety, Command(0.0, -0.5), distance=0.3 + 0.05, now=10.0)
+    assert check(safety, Command(0.0, -0.1), distance=0.25, now=10.1) is None
 
 
-def test_stops_when_the_frame_is_too_old() -> None:
-    assert check(layer(), age=0.19) is not None
+@pytest.mark.parametrize(("first", "then"), [(STRAIGHT, BACK), (BACK, STRAIGHT)])
+def test_the_car_stands_still_before_it_changes_direction(first: Command, then: Command) -> None:
+    safety = layer()
+    check(safety, first, now=10.0)
+    memory = CONFIG.speed_memory_s
+    for waited in np.arange(0.05, memory + 0.01, 0.05):
+        # Still rolling, so the space on the old side counts and nothing else is sent
+        assert safety.looks_backwards(then, 10.0 + waited) == (first.speed < 0)
+        assert check(safety, then, now=10.0 + waited).speed == 0.0
+    now = 10.0 + memory + 0.06
+    assert safety.looks_backwards(then, now) == (then.speed < 0)
+    assert check(safety, then, now=now) == then
+
+
+def test_a_rolling_car_still_stops_for_what_is_ahead() -> None:
+    safety = layer()
+    check(safety, STRAIGHT, now=10.0)
+    assert check(safety, BACK, distance=0.3, now=10.1) is None
+    assert "obstacle" in safety.stop_reason
+
+
+def test_the_distance_of_the_other_side_is_forgotten() -> None:
+    safety = layer()
+    check(safety, STRAIGHT, now=10.0)
+    assert check(safety, BACK, distance=None, now=11.5).speed == 0.0
+
+
+@BOTH_WAYS
+def test_stops_when_the_frame_is_too_old(drive: Command) -> None:
+    assert check(layer(), drive, age=0.19) is not None
     for age in (0.21, -0.1, math.nan):
         safety = layer()
-        assert check(safety, age=age) is None
+        assert check(safety, drive, age=age) is None
         assert "frame" in safety.stop_reason
 
 
@@ -86,33 +123,36 @@ def test_stops_on_an_invalid_command(bad: float) -> None:
         assert "invalid command" in safety.stop_reason
 
 
+@BOTH_WAYS
 @pytest.mark.parametrize("bad", [None, math.nan, math.inf, -0.1])
-def test_stops_on_repeated_invalid_sensor_readings(bad: float | None) -> None:
+def test_stops_on_repeated_invalid_sensor_readings(bad: float | None, drive: Command) -> None:
     safety = layer()
-    check(safety)
+    check(safety, drive)
     for _ in range(CONFIG.max_invalid_readings - 1):
-        assert check(safety, distance=bad) is not None
-    assert check(safety) is not None  # one good reading starts the count again
+        assert check(safety, drive, distance=bad) is not None
+    assert check(safety, drive) is not None  # one good reading starts the count again
     for _ in range(CONFIG.max_invalid_readings - 1):
-        assert check(safety, distance=bad) is not None
-    assert check(safety, distance=bad) is None
+        assert check(safety, drive, distance=bad) is not None
+    assert check(safety, drive, distance=bad) is None
     assert "invalid distance" in safety.stop_reason
 
 
-def test_does_not_drive_before_the_first_valid_distance() -> None:
-    assert check(layer(), distance=None).speed == 0.0
+@BOTH_WAYS
+def test_does_not_drive_before_the_first_valid_distance(drive: Command) -> None:
+    assert check(layer(), drive, distance=None).speed == 0.0
 
 
-def test_stays_stopped_until_reset() -> None:
+@BOTH_WAYS
+def test_stays_stopped_until_reset(drive: Command) -> None:
     safety = layer()
-    check(safety, distance=0.0)
+    check(safety, drive, distance=0.0)
     reason = safety.stop_reason
     for i in range(100):
-        assert check(safety, now=11.0 + i) is None
+        assert check(safety, drive, now=11.0 + i) is None
     safety.stop("something else")
     assert safety.stop_reason == reason
     safety.reset()
-    assert check(safety, now=200.0) == STRAIGHT
+    assert check(safety, drive, now=200.0) == drive
 
 
 def test_configured_delay_covers_the_simulated_worst_case() -> None:
@@ -141,7 +181,7 @@ class FakeCar:
         self._maybe_fail("camera")
         return Frame(np.zeros((2, 2, 3), dtype=np.uint8), t=1.0)
 
-    def read_distance(self, steering: float) -> float:
+    def read_distance(self, steering: float, backwards: bool = False) -> float:
         self._maybe_fail("sensor")
         return FAR_M
 

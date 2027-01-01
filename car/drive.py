@@ -33,7 +33,9 @@ def safe_control_step(
         try:
             frame = camera.read()
             wanted = policy(frame)
-            command = safety.check(wanted, frame.t, sensor.read(wanted.steering), clock())
+            backwards = safety.looks_backwards(wanted, clock())
+            distance = sensor.read(wanted.steering, backwards)
+            command = safety.check(wanted, frame.t, distance, clock())
             if command is not None:
                 actuator.apply(command)
         except Exception as error:  # whatever went wrong, the car must stop

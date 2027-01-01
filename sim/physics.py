@@ -22,7 +22,7 @@ def step(state: CarState, cmd: Command, config: CarConfig) -> CarState:
         raise ValueError(f"command is not finite: {cmd}")
     dt = config.physics_step_s
     target_steer = min(max(cmd.steering, -1.0), 1.0) * config.max_steer_rad
-    target_speed = min(max(cmd.speed, 0.0), config.max_speed_mps)
+    target_speed = min(max(cmd.speed, -config.max_reverse_mps), config.max_speed_mps)
 
     steer = state.steer_rad + (target_steer - state.steer_rad) * dt / config.steer_lag_s
     speed = state.speed_mps + (target_speed - state.speed_mps) * dt / config.speed_lag_s

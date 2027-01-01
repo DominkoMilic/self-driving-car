@@ -4,7 +4,7 @@ import math
 import pytest
 
 from car.config import CONFIG_DIR, CameraConfig, CarConfig, TrackConfig, load_config
-from sim.expert import MAX_LOOKAHEAD_M, MIN_LOOKAHEAD_M, Expert, lookahead_m
+from sim.expert import MAX_LOOKAHEAD_M, MIN_LOOKAHEAD_M, Expert, ReverseDriver, lookahead_m
 from sim.physics import CarState
 from sim.track import generate_track
 from sim.world import World
@@ -115,3 +115,17 @@ def test_expert_still_follows_the_track_with_command_delay() -> None:
             laps, worst, off = drive(seed, direction, delay_s=0.15)
             assert laps >= TARGET_LAPS and not off, f"{seed=} {direction=} {laps=} {off=}"
             assert worst <= MAX_CENTER_ERROR_M, f"{seed=} {direction=} worst {worst:.3f} m"
+
+
+@pytest.mark.parametrize("direction", [1, -1])
+def test_reverse_driver_stays_on_the_road(direction: int) -> None:
+    for seed in range(5):
+        track = generate_track(seed, TRACK)
+        world = World(track, CAR, CAMERA, TRACK)
+        world.reset(direction=direction)
+        driver = ReverseDriver(track, CAR, direction)
+        for _ in range(400):  # 20 s, about 10 m
+            world.apply(driver.command(world.state, world.position))
+            world.advance(0.05)
+            assert abs(world.center_error_m) < 0.05
+        assert world.laps.distance_m < -9.0

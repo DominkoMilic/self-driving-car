@@ -30,7 +30,7 @@ export type ObstacleDrive = Drive & {
 
 /** Sensors used in the obstacle drives. A zone is forward, left and direction, seen from the car. */
 export type Setup = {
-  id: "ring" | "front" | "none" | "slow";
+  id: "ring" | "front" | "none" | "slow" | "back";
   zones: [number, number, number][];
   /** Angle that each zone covers. */
   slice: number;

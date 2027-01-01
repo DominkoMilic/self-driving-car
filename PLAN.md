@@ -99,7 +99,7 @@ Fix these on day one. Most bugs in this kind of project are sign or unit errors.
 - World frame: x right, y up, seen from above. Heading is counter-clockwise from +x.
 - Car frame: x forward, y left, origin at the centre of the rear axle.
 - `steering` is in [-1, 1]. **Positive means left.**
-- `speed` is a target in m/s and never negative in version 1.
+- `speed` is a target in m/s. Negative means backwards (since M9B).
 - Images are RGB `uint8`, height x width x 3. Convert at the edges if a library uses BGR.
 
 ```python
@@ -360,14 +360,18 @@ Add simple obstacles and a ray-based distance sensor to the simulator.
 
 **Accept when:** the turning circle backwards is within 2% of the calculated one, every safety rule also passes its test backwards, and the car stops before 50 of 50 obstacles behind it.
 
-### M9C. Parking
+### M9C. Evolving to park (the owner's idea)
 
-1. Random parking spaces between two obstacles, beside a straight road: along the road first, then at a right angle to it.
-2. The car drives past, measures the spaces with the ring, and chooses the first one that is long enough.
-3. A planner calculates the way into the space and follows it. No neural network at first: the simple way comes first and is the standard for later ones.
-4. Record the drives for the replay page.
+1. **A new map: parking lots.** Random lots with lanes, marked spaces and parked cars, in three kinds: beside the lane (parallel parking), at a right angle, and slanted. Sizes, free spaces and starting places are different in every lot.
+2. **Three ways to park:** backwards into a space, forwards into a space, and sideways between two cars.
+3. **Evolution learns it**, as in M7A. Each car has a small network that controls steering and speed, forwards and backwards. It sees the free space of the 12 sensors, its own steering and speed, and where the wanted space is.
+4. **Score:** closer to the middle of the space and better aligned is better. Touching something ends the run. Changing direction often and taking long costs a little.
+5. Start with one easy kind and make the lots harder from generation to generation. Train the three ways separately first, then try one network for all of them.
+6. The replay page shows the parking lots and every generation, in the top view and in 3D.
 
-**Accept when:** on 50 random spaces that were not used during development, the car parks in at least 45 without touching anything, ends completely inside the space and within 10 degrees of its direction, and never tries a space that is too small.
+On a real car, the place of the wanted space must come from the sensors and the distance driven. The simulator gives it exactly at first. Add errors to it before the hardware phase.
+
+**Accept when**, for each of the three ways, on 50 lots that were not used during evolution: the best car parks in at least 45 without touching anything, ends completely inside the space and within 10 degrees of its direction. Report the best car of generation 0 on the same lots next to it.
 
 ### M10. Supek cluster (only after the professor arranges access)
 

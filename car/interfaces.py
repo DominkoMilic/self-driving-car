@@ -14,7 +14,7 @@ import numpy as np
 @dataclass(frozen=True)
 class Command:
     steering: float  # -1 (right) .. 1 (left)
-    speed: float  # target speed, m/s, never negative
+    speed: float  # target speed, m/s, negative = backwards
 
 
 @dataclass(frozen=True)
@@ -44,9 +44,9 @@ class DistanceRing(Protocol):
 
 
 class DistanceSensor(Protocol):
-    def read(self, steering: float) -> float | None:
-        """Return the free distance ahead of a car that steers like this, in metres.
+    def read(self, steering: float, backwards: bool = False) -> float | None:
+        """Return the free distance on the path of a car that steers like this, in metres.
 
-        None means that the reading is invalid.
+        None means that the reading is invalid, or that this direction cannot be measured.
         """
         ...
