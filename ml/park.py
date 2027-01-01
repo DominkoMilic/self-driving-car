@@ -7,7 +7,7 @@ It does not see the camera image. Its inputs are:
         through the middle of the space, both again enlarged for the last centimetres, and how
         far the car must still turn
      1  how far the car has turned since its start
-     1  whether it has driven backwards since its start (0 or 1)
+     1  whether its first drive forwards is over (0 or 1): it has stopped or driven backwards
 The last one is its only memory. To park backwards, a car first drives past the space. Without the
 memory it cannot know whether it still has to, or is already on its way back.
 The network is not told the direction to the goal. With it, the cars soon learned to drive straight
@@ -96,7 +96,7 @@ def network_inputs(
     goal: tuple[np.ndarray, np.ndarray, np.ndarray],
     turned: np.ndarray,
     side: np.ndarray,
-    reversed_before: np.ndarray,
+    first_drive_over: np.ndarray,
 ) -> np.ndarray:
     near = 1 - np.minimum(spaces, NEAR_M) / NEAR_M
     mirrored = np.roll(near[:, ::-1], 1, axis=1)  # the sensor ahead stays, left becomes right
@@ -113,7 +113,7 @@ def network_inputs(
         np.tanh(beside / FINE_M),
         -side * turn,
         -side * turned,
-        reversed_before.astype(float),
+        first_drive_over.astype(float),
     ]
     return np.hstack([near, np.stack(rest, axis=1)])
 
@@ -148,7 +148,7 @@ def park_all(
     moving = np.ones(count, dtype=bool)
     still = np.zeros(count, dtype=int)
     start = world.heading.copy()
-    reversed_before = speed < 0
+    first_drive_over, moved = speed < 0, speed != 0
     turns = np.array([lot.turn or lot.goal for lot in lots])
     been_there = np.array([lot.turn is None or lot.start_speed_mps < 0 for lot in lots])
     first_turn, first_been_there = world.in_car_frame(turns), been_there
@@ -160,9 +160,10 @@ def park_all(
             break
         spaces = world.free_space_m(moving)
         turned = world.heading - start
-        reversed_before = reversed_before | (speed < 0)
+        first_drive_over = first_drive_over | (speed < 0) | (moved & (speed == 0))
+        moved = moved | (speed != 0)
         goal = world.goal_in_car_frame()
-        inputs = network_inputs(spaces, steering, speed, goal, turned, side, reversed_before)
+        inputs = network_inputs(spaces, steering, speed, goal, turned, side, first_drive_over)
         mirrored, speed = commands(weights, inputs, hidden)
         steering = -side * mirrored
         for name, value in zip(

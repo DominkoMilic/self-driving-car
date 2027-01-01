@@ -34,8 +34,9 @@ from sim.parking import WAYS, generate_lot
 
 TRAINING_LOTS = 10_000  # seeds below this number. The tests use higher ones.
 # Every second lot starts at the beginning of the way, however easy the lots are. Otherwise cars
-# that park backwards get used to reversing at once and never learn to drive forwards first.
-WHOLE_WAY_EVERY = 2
+# that park backwards get used to reversing at once and never learn to drive forwards first. The
+# others start nearer. The two groups are not equally difficult: (whole way, near).
+Difficulty = tuple[float, float]
 CHUNK = 160  # drives that one process calculates together
 
 
@@ -65,12 +66,12 @@ def _drive(
     seeds: list[int],
     whole_ways: list[bool],
     way: str,
-    difficulty: float,
+    difficulty: Difficulty,
     hidden: int,
 ) -> list[ParkingRun]:
     config = load_config(ParkingConfig, CONFIG_DIR / "parking.yaml")
     lots = [
-        generate_lot(seed, way, config, difficulty, whole)
+        generate_lot(seed, way, config, difficulty[0 if whole else 1], whole)
         for seed, whole in zip(seeds, whole_ways, strict=True)
     ]
     return park_all(weights, lots, hidden)
@@ -80,14 +81,14 @@ def drive_all(
     population: np.ndarray,
     seeds: list[int],
     way: str,
-    difficulty: float,
+    difficulty: Difficulty,
     hidden: int,
     pool: Executor,
 ) -> list[list[ParkingRun]]:
     """Every car parks in every lot."""
     weights = np.repeat(population, len(seeds), axis=0)
     every = seeds * len(population)
-    whole = [i % WHOLE_WAY_EVERY == 0 for i in range(len(seeds))] * len(population)
+    whole = [i % 2 == 0 for i in range(len(seeds))] * len(population)
     jobs = [
         pool.submit(
             _drive,
@@ -104,13 +105,16 @@ def drive_all(
     return [runs[i : i + len(seeds)] for i in range(0, len(runs), len(seeds))]
 
 
-def ready_for_harder_lots(parked: list[bool], config: EvolveParkingConfig) -> bool:
-    """Whether enough drives parked, both from the beginning of the way and from nearer starts."""
-    whole = parked[::WHOLE_WAY_EVERY]
-    near = [p for i, p in enumerate(parked) if i % WHOLE_WAY_EVERY]
-    return all(
-        sum(group) >= config.harder_when_parked * len(group) for group in (whole, near) if group
-    )
+def harder(difficulty: Difficulty, parked: list[bool], config: EvolveParkingConfig) -> Difficulty:
+    """Both groups of lots get harder on their own, when enough cars of the group have parked."""
+
+    def after(now: float, group: list[bool]) -> float:
+        if not group or sum(group) < config.harder_when_parked * len(group):
+            return now
+        return min(round(now + config.difficulty_step, 6), 1.0)
+
+    whole, near = parked[::2], parked[1::2]
+    return after(difficulty[0], whole), after(difficulty[1], near)
 
 
 class Evolution:
@@ -208,7 +212,7 @@ def evolve(
     }
     (run_dir / "config.json").write_text(json.dumps(info, indent=2) + "\n", encoding="utf-8")
     evolution = Evolution(config)
-    difficulty = 0.0
+    difficulty: Difficulty = (0.0, 0.0)
     stats: list[dict[str, float]] = []
     best: list[np.ndarray] = []
     if (run_dir / "state.npz").exists():
@@ -217,7 +221,7 @@ def evolve(
         best = list(np.load(run_dir / "best.npz")["weights"])
         with np.load(run_dir / "state.npz") as state:
             evolution.set_state(state)
-            difficulty = float(state["difficulty"])
+            difficulty = tuple(map(float, state["difficulty"]))
     with ProcessPoolExecutor(workers or os.cpu_count(), mp_context=get_context("spawn")) as pool:
         for generation in range(len(stats), config.generations):
             start = time.perf_counter()
@@ -233,7 +237,8 @@ def evolve(
             stats.append(
                 {
                     "generation": generation,
-                    "difficulty": difficulty,
+                    "difficulty": difficulty[0],
+                    "near_difficulty": difficulty[1],
                     "best": float(scores.max()),
                     "mean": float(scores.mean()),
                     "middle": float(scores[0]),
@@ -246,12 +251,12 @@ def evolve(
                 }
             )
             s = stats[-1]
-            if ready_for_harder_lots([r.end == "parked" for r in runs[0]], config):
-                difficulty = min(round(difficulty + config.difficulty_step, 6), 1.0)
+            difficulty = harder(difficulty, [r.end == "parked" for r in runs[0]], config)
             save(run_dir, stats, np.array(best), population)
             np.savez(run_dir / "state.npz", difficulty=difficulty, **evolution.state())
             print(
-                f"generation {generation:3d}  difficulty {s['difficulty']:.2f}  "
+                f"generation {generation:3d}  "
+                f"difficulty {s['difficulty']:.2f} {s['near_difficulty']:.2f}  "
                 f"best {s['best']:5.1f}  mean {s['mean']:5.1f}  "
                 f"best car parked {s['best_parked']}/{len(seeds)}  "
                 f"middle {s['middle']:5.1f} {s['middle_parked']}/{len(seeds)}  "

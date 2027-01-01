@@ -65,7 +65,7 @@ def choose(run_dir: Path, way: str, hidden: int, pool: ProcessPoolExecutor) -> n
     """The car of the last generations that parks most often in the lots for choosing."""
     best = np.load(run_dir / "best.npz")["weights"]
     candidates = best[-CANDIDATES:]
-    runs = drive_all(candidates, list(CHOICE_LOTS), way, 1.0, hidden, pool)
+    runs = drive_all(candidates, list(CHOICE_LOTS), way, (1.0, 1.0), hidden, pool)
     parked = [sum(r.end == "parked" for r in car) for car in runs]
     winner = int(np.argmax(parked))
     generation = len(best) - len(candidates) + winner
@@ -93,7 +93,7 @@ def main() -> None:
             np.savez_compressed(chosen_file, weights=chosen)
         if args.final_test:
             record_test_use(f"parking {way}, {args.run.name}", args.final_test)
-        runs = drive_all(np.array([first, chosen]), list(lots), way, 1.0, hidden, pool)
+        runs = drive_all(np.array([first, chosen]), list(lots), way, (1.0, 1.0), hidden, pool)
     report = {}
     for name, car in zip(("generation 0", "chosen car"), runs, strict=True):
         results = results_of(car, lots, way)

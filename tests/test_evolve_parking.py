@@ -6,7 +6,7 @@ import pytest
 
 from car.config import CONFIG_DIR, EvolveParkingConfig, ParkingConfig, load_config
 from ml.evaluate_parking import CHOICE_LOTS, FINAL_LOTS, VALIDATION_LOTS
-from ml.evolve_parking import TRAINING_LOTS, Evolution, evolve, lots_for, ready_for_harder_lots
+from ml.evolve_parking import TRAINING_LOTS, Evolution, evolve, harder, lots_for
 from ml.park import (
     DEAD_ZONE_MPS,
     INPUTS,
@@ -254,13 +254,15 @@ def _seen(goal: tuple, place: tuple) -> tuple[float, float, float]:
     return (dx * cos + dy * sin, -dx * sin + dy * cos, turn)
 
 
-def test_lots_stay_easy_until_the_whole_way_works_too() -> None:
-    def ready(whole: int, near: int) -> bool:
+def test_the_two_groups_of_lots_get_harder_on_their_own() -> None:
+    def after(whole: int, near: int, now: tuple[float, float] = (0.2, 0.4)) -> tuple[float, float]:
         pairs = [(i < whole, i < near) for i in range(8)]
-        return ready_for_harder_lots([parked for pair in pairs for parked in pair], CONFIG)
+        return harder(now, [parked for pair in pairs for parked in pair], CONFIG)
 
-    assert ready(6, 6) and ready(8, 8)
-    assert not ready(0, 8) and not ready(5, 8) and not ready(8, 5)
+    assert after(0, 0) == after(5, 5) == (0.2, 0.4)
+    assert after(6, 5) == pytest.approx((0.22, 0.4))
+    assert after(0, 8) == pytest.approx((0.2, 0.42))
+    assert after(8, 8, (1.0, 1.0)) == (1.0, 1.0)
 
 
 def test_driving_away_costs_points() -> None:
