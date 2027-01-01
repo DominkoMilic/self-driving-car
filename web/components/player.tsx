@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useReducer, type Dispatch } from "react";
+import dynamic from "next/dynamic";
+import { useEffect, useMemo, useReducer, useState, type Dispatch } from "react";
 import {
   bestIndex, buildScene, carsOf, entriesOf, initialState, reducer,
   type Action, type Scene, type Selection, type Source, type View,
@@ -13,6 +14,17 @@ import { TrackMap } from "./track-map";
 import { Transport } from "./transport";
 import { Band, Button, Choice, Facts, Note, Select } from "./ui";
 
+/** Loaded only when it is opened, because the 3D library is large. */
+const Track3d = dynamic(() => import("./track-3d").then((m) => m.Track3d), {
+  ssr: false,
+  loading: () => <div className="aspect-square w-full rounded bg-[#050608]" />,
+});
+
+type Display = "top" | "3d";
+const DISPLAYS: { value: Display; label: string }[] = [
+  { value: "top", label: "Top view" },
+  { value: "3d", label: "3D" },
+];
 const SOURCES: { value: Source; label: string }[] = [
   { value: "evolution", label: "Evolution" },
   { value: "training", label: "Copying a good driver" },
@@ -33,6 +45,8 @@ const MAX_STEP_S = 0.1;
 
 export function Player({ replay }: { replay: Replay }) {
   const [state, dispatch] = useReducer(reducer, replay, initialState);
+  const [display, setDisplay] = useState<Display>("top");
+  const Track = display === "3d" ? Track3d : TrackMap;
   const { selection, time, playing } = state;
   const { source, view, gen, car, track } = selection;
   const scene = useMemo(() => buildScene(replay, selection), [replay, selection]);
@@ -95,15 +109,18 @@ export function Player({ replay }: { replay: Replay }) {
       </header>
       <main>
         <Band>
-          <Choice
-            label="View"
-            options={VIEWS[source]}
-            value={view}
-            onChange={(value) => dispatch({ type: "select", change: { view: value } })}
-          />
+          <div className="flex flex-wrap gap-x-6 gap-y-2.5">
+            <Choice
+              label="View"
+              options={VIEWS[source]}
+              value={view}
+              onChange={(value) => dispatch({ type: "select", change: { view: value } })}
+            />
+            <Choice label="Display" options={DISPLAYS} value={display} onChange={setDisplay} />
+          </div>
           <div className="mt-3.5 mb-8 grid grid-cols-1 gap-5 md:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)]">
             <div className="min-w-0">
-              <TrackMap
+              <Track
                 replay={replay}
                 scene={scene}
                 time={time}

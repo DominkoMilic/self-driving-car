@@ -37,7 +37,7 @@ Stop and ask the owner to look at the result where a milestone says **Owner chec
 - Python 3.12, managed with `uv`, with a committed lock file
 - Runtime: `numpy`, `scipy`, `opencv-python-headless`, `pygame`, `pyyaml`, `torch`, `onnx`, `onnxruntime`, `matplotlib`
 - Development: `pytest`, `ruff`
-- Replay page only (`web/`): Node.js 22, `next`, `react`, `typescript`, `tailwindcss`, `eslint`
+- Replay page only (`web/`): Node.js 22, `next`, `react`, `three`, `typescript`, `tailwindcss`, `eslint`
 - Use `opencv-python-headless`, not `opencv-python`. All windows and keyboard input go through `pygame`, which avoids two libraries both bundling SDL on macOS.
 - Device selection order: `cuda`, `mps`, `cpu`. Every script takes `--device` to override it.
 - The simulator must run without a window, so it works in tests and on a cluster.

@@ -542,3 +542,21 @@ On the validation tracks the paths of both versions differ by at most 0.2 mm.
 - Sensor, car body and safety values are assumptions until M11. The sensor has no noise.
 - The safety layer runs in the same program as the network. If the program hangs, only a separate
   motor cut-off helps (M11, step 2).
+
+### 3D view (2027-01-01)
+
+At the owner's request the page can show every view in 3D, with `three` (approved by the owner). It
+uses the same scene and recorded positions as the top view. Cameras: free, follow a car, and the
+place of the car's own camera. Cars have their real size.
+
+| Check (production build, Chromium with software rendering) | Result |
+|---|---|
+| Cars stand at the recorded place and point the right way, car size, steering side | covered by `web/lib/stage.test.ts` |
+| Every view and camera used on desktop, free camera on a phone size | no errors |
+| The 3D library is loaded only when 3D is opened | yes |
+
+**Limits**
+- The frame rate on a real graphics card was not measured, because this machine has none.
+- The smoke is decoration. It marks where a car left the road.
+- Cars do not collide, because each one drove alone. Cars that overlap the followed one are shown
+  transparent, and the driver's view hides the others.
