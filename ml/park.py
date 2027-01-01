@@ -7,9 +7,10 @@ It does not see the camera image. Its inputs are:
         through the middle of the space, both again enlarged for the last centimetres, and how
         far the car must still turn
      1  how far the car has turned since its start
-     1  whether its first drive forwards is over (0 or 1): it has stopped or driven backwards
-The last one is its only memory. To park backwards, a car first drives past the space. Without the
-memory it cannot know whether it still has to, or is already on its way back.
+To park backwards, a car first drives past the space, and then it must do the opposite at the same
+place. So it has two networks of the same kind, one for each job. The second one takes over when the
+first drive forwards is over: when the car stops or drives backwards. With a single network, the two
+jobs kept spoiling each other.
 The network is not told the direction to the goal. With it, the cars soon learned to drive straight
 there, arrived diagonally in front of a right-angle space and never got out of this habit.
 Its outputs are steering and speed, forwards or backwards.
@@ -35,7 +36,7 @@ from ml.shortest_way import shortest_way_m
 from sim.parking import Lot, ParkingBatch
 
 NEAR_M = 0.5
-INPUTS = 21
+INPUTS = 20
 OUTPUTS = 2
 SPEED_MPS = 0.4  # the fastest command, forwards and backwards
 FINE_M = 0.1  # within about this distance the network sees the place of the goal enlarged
@@ -71,16 +72,24 @@ class ParkingRun:
         return math.hypot(*self.last_goal[:2])
 
 
-def weight_count(hidden: int) -> int:
+def one_network(hidden: int) -> int:
     return (INPUTS + 1) * hidden + (hidden + 1) * OUTPUTS
 
 
-def commands(weights: np.ndarray, inputs: np.ndarray, hidden: int) -> tuple[np.ndarray, np.ndarray]:
+def weight_count(hidden: int) -> int:
+    return 2 * one_network(hidden)
+
+
+def commands(
+    weights: np.ndarray, inputs: np.ndarray, hidden: int, first_drive_over: np.ndarray
+) -> tuple[np.ndarray, np.ndarray]:
     """Steering and speed of every car. Row i of the weights belongs to row i of the inputs."""
     count = len(weights)
-    split = weights.shape[1] - (hidden + 1) * OUTPUTS
-    first = weights[:, :split].reshape(count, -1, hidden)
-    inputs = inputs[:, : first.shape[1] - 1]  # cars from before the memory have one input less
+    one = one_network(hidden)
+    if weights.shape[1] == 2 * one:  # cars from before the second network have only one
+        weights = np.where(first_drive_over[:, None], weights[:, one:], weights[:, :one])
+    split = (INPUTS + 1) * hidden
+    first = weights[:, :split].reshape(count, INPUTS + 1, hidden)
     second = weights[:, split:].reshape(count, hidden + 1, OUTPUTS)
     ones = np.ones((count, 1))
     neurons = np.tanh(np.einsum("ci,cih->ch", np.hstack([inputs, ones]), first))
@@ -96,7 +105,6 @@ def network_inputs(
     goal: tuple[np.ndarray, np.ndarray, np.ndarray],
     turned: np.ndarray,
     side: np.ndarray,
-    first_drive_over: np.ndarray,
 ) -> np.ndarray:
     near = 1 - np.minimum(spaces, NEAR_M) / NEAR_M
     mirrored = np.roll(near[:, ::-1], 1, axis=1)  # the sensor ahead stays, left becomes right
@@ -113,7 +121,6 @@ def network_inputs(
         np.tanh(beside / FINE_M),
         -side * turn,
         -side * turned,
-        first_drive_over.astype(float),
     ]
     return np.hstack([near, np.stack(rest, axis=1)])
 
@@ -163,8 +170,8 @@ def park_all(
         first_drive_over = first_drive_over | (speed < 0) | (moved & (speed == 0))
         moved = moved | (speed != 0)
         goal = world.goal_in_car_frame()
-        inputs = network_inputs(spaces, steering, speed, goal, turned, side, first_drive_over)
-        mirrored, speed = commands(weights, inputs, hidden)
+        inputs = network_inputs(spaces, steering, speed, goal, turned, side)
+        mirrored, speed = commands(weights, inputs, hidden, first_drive_over)
         steering = -side * mirrored
         for name, value in zip(
             log, (world.x, world.y, world.heading, steering, spaces), strict=True

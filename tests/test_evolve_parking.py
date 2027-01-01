@@ -13,6 +13,7 @@ from ml.park import (
     ParkingRun,
     commands,
     distance_to_goal,
+    one_network,
     park_all,
     score,
     way_left_m,
@@ -66,7 +67,7 @@ def test_a_drive_does_not_depend_on_the_cars_next_to_it() -> None:
 
 def test_commands_stay_in_their_limits_and_small_speeds_mean_standing() -> None:
     inputs = np.random.default_rng(1).normal(0, 1, (500, INPUTS))
-    steering, speed = commands(cars(500), inputs, CONFIG.hidden)
+    steering, speed = commands(cars(500), inputs, CONFIG.hidden, np.arange(500) % 2 == 0)
     assert np.abs(steering).max() <= 1 and np.abs(speed).max() <= 0.4
     assert (speed < 0).any() and (speed > 0).any()
     assert np.abs(speed[speed != 0]).min() >= DEAD_ZONE_MPS
@@ -189,26 +190,31 @@ def test_lots_get_harder_only_after_success(tmp_path: Path) -> None:
     assert [s["difficulty"] for s in stats] == pytest.approx([0.0, 0.02, 0.04])
 
 
-def test_cars_from_before_the_memory_still_drive_the_same() -> None:
-    """A weight of 0 for the memory must give the same commands as a network without this input."""
+def test_cars_with_one_network_use_it_all_the_time() -> None:
     hidden = CONFIG.hidden
-    split = (INPUTS + 1) * hidden
-    new = cars(5)
-    first = new[:, :split].reshape(5, INPUTS + 1, hidden)
-    first[:, INPUTS - 1] = 0
-    old = np.hstack([np.delete(first, INPUTS - 1, axis=1).reshape(5, -1), new[:, split:]])
-    new = np.hstack([first.reshape(5, -1), new[:, split:]])
-    inputs = np.random.default_rng(1).normal(0, 1, (5, INPUTS))
-    for a, b in zip(commands(old, inputs, hidden), commands(new, inputs, hidden), strict=True):
-        np.testing.assert_allclose(a, b, atol=1e-12)
+    old = cars(6)[:, : one_network(hidden)]
+    inputs = np.random.default_rng(1).normal(0, 1, (6, INPUTS))
+    over = np.array([True, False] * 3)
+    for a, b in zip(
+        commands(old, inputs, hidden, over),
+        commands(np.hstack([old, old]), inputs, hidden, over),
+        strict=True,
+    ):
+        np.testing.assert_array_equal(a, b)
+    # And with two different ones, the first drive decides which of them it is
+    both = cars(6)
+    steering, _ = commands(both, inputs, hidden, over)
+    first, _ = commands(both[:, : one_network(hidden)], inputs, hidden, over)
+    second, _ = commands(both[:, one_network(hidden) :], inputs, hidden, over)
+    np.testing.assert_array_equal(steering, np.where(over, second, first))
 
 
-def test_with_its_memory_a_car_can_first_drive_forwards_and_then_only_backwards() -> None:
-    """One neuron, which says: forwards until the space is far enough behind, then never again."""
+def test_a_car_can_first_drive_forwards_and_then_only_backwards() -> None:
     weights = np.zeros((1, weight_count(1)))
-    beside, memory, one = 15, INPUTS - 1, INPUTS
-    weights[0, [beside, memory, one]] = 20.0, -50.0, 4.0  # the neuron falls below 0 at -0.2 m
-    weights[0, one + 2] = 2.0  # from the neuron to the speed
+    beside, one = 15, INPUTS
+    weights[0, [beside, one]] = 20.0, 4.0  # the neuron of the first network is 0 at -0.2 m
+    weights[0, one + 2] = 2.0  # from there to the speed
+    weights[0, -1] = -1.0  # the second network always drives backwards
     lot = next(
         lot
         for seed in range(20)
@@ -226,7 +232,9 @@ def test_driving_past_the_space_brings_the_car_closer(way: str) -> None:
     """Without the place to change direction, the shortest way would go through the parked cars."""
     some = [generate_lot(seed, way, PARKING) for seed in range(12)]
     straight = np.zeros((12, weight_count(1)))
-    straight[:, -1] = 1.0  # always forwards, which ends with "left" or the time limit
+    straight[:, [one_network(1) - 1, -1]] = (
+        1.0  # always forwards, which ends with "left" or the time limit
+    )
     runs = park_all(straight, some, 1)
     for lot, drive in zip(some, runs, strict=True):
         assert drive.first_turn is not None and drive.last_turn is None
