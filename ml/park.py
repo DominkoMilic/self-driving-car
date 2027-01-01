@@ -221,11 +221,13 @@ def scores(runs: list[ParkingRun], config: EvolveParkingConfig, time_limit_s: fl
         way = way_left_m(runs, first, [run.first_turn for run in runs], config.curve_m)
         left_over = way_left_m(runs, last, [run.last_turn for run in runs], config.curve_m)
         left_over /= np.maximum(way, config.closer_from_m)
+        most = 2.0  # driving away costs points
     else:
         left_over = away / distance_to_goal(tuple(first), config.turn_cost_m)
+        most = 1.0
     ends = np.array([run.end for run in runs])
     times = np.array([run.time_s for run in runs])
-    points = config.closer * (1 - np.minimum(left_over, 1.0))
+    points = config.closer * (1 - np.minimum(left_over, most))
     points += config.precise * np.exp(-away / config.precise_m)
     points += (ends == "parked") * (config.parked + config.quick * (1 - times / time_limit_s))
     return points - (ends == "hit") * config.hit_punishment

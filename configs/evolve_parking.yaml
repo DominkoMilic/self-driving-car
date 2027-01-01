@@ -10,7 +10,7 @@ initial_std: 0.3              # spread of the random weights in generation 0
 max_std: 0.2
 # The lots start easy. They get this much harder after every generation in which car 0, the middle of
 # the population, parked in at least this part of them: of those where it starts at the beginning of
-# the way (every fourth), and of the others. Difficulty 1 is the full difficulty.
+# the way (every second), and of the others. Difficulty 1 is the full difficulty.
 difficulty_step: 0.02
 harder_when_parked: 0.75
 

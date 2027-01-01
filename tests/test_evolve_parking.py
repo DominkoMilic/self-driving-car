@@ -256,11 +256,14 @@ def _seen(goal: tuple, place: tuple) -> tuple[float, float, float]:
 
 def test_lots_stay_easy_until_the_whole_way_works_too() -> None:
     def ready(whole: int, near: int) -> bool:
-        parked = [(i // 4 < whole) if i % 4 == 0 else False for i in range(16)]
-        places = [i for i in range(16) if i % 4]
-        for i in places[:near]:
-            parked[i] = True
-        return ready_for_harder_lots(parked, CONFIG)
+        pairs = [(i < whole, i < near) for i in range(8)]
+        return ready_for_harder_lots([parked for pair in pairs for parked in pair], CONFIG)
 
-    assert ready(3, 9) and ready(4, 12)
-    assert not ready(0, 12) and not ready(2, 12) and not ready(4, 8)
+    assert ready(6, 6) and ready(8, 8)
+    assert not ready(0, 8) and not ready(5, 8) and not ready(8, 5)
+
+
+def test_driving_away_costs_points() -> None:
+    away = dataclasses.replace(run("stuck", 1.5), last_goal=(1.5, 0.0, 0.0))
+    stayed = dataclasses.replace(away, last_goal=(1.0, 0.0, 0.0))
+    assert score(away, CONFIG, LIMIT_S) < score(stayed, CONFIG, LIMIT_S) - 5

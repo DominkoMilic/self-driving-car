@@ -33,9 +33,9 @@ from ml.park import scores as scores_of
 from sim.parking import WAYS, generate_lot
 
 TRAINING_LOTS = 10_000  # seeds below this number. The tests use higher ones.
-# Every fourth lot starts at the beginning of the way, however easy the lots are. Otherwise cars
+# Every second lot starts at the beginning of the way, however easy the lots are. Otherwise cars
 # that park backwards get used to reversing at once and never learn to drive forwards first.
-WHOLE_WAY_EVERY = 4
+WHOLE_WAY_EVERY = 2
 CHUNK = 160  # drives that one process calculates together
 
 
