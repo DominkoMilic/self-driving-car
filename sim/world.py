@@ -9,6 +9,7 @@ from car.config import CameraConfig, CarConfig, TrackConfig
 from car.interfaces import Command, Frame
 from sim.camera import FloorCamera
 from sim.laps import LapCounter
+from sim.obstacles import Obstacle, draw_obstacles
 from sim.physics import CarState, step
 from sim.randomize import BLUR_MARGIN_PX, Conditions, Effects, ImageEffects, draw_shadows
 from sim.texture import draw_track
@@ -31,6 +32,7 @@ class World:
         self.track = track
         self.conditions = Conditions(car, camera, track_config, effects or Effects())
         self.texture = draw_track(track, track_config)
+        self.obstacles: list[Obstacle] = []
         self._image_effects = None
         self._steering_offset = 0.0
         if effects is not None:
@@ -39,6 +41,7 @@ class World:
             self._image_effects = ImageEffects(effects, *size)
             self._steering_offset = effects.steering_offset
         self._car = car
+        self._camera_config = camera
         self._camera = FloorCamera(
             camera,
             track_config,
@@ -107,6 +110,7 @@ class World:
     def view(self, x: float, y: float, heading: float) -> np.ndarray:
         """The camera image from any place, as RGB."""
         image = self._camera.render(self.texture, x, y, heading)
+        draw_obstacles(image, self.obstacles, self._camera_config, x, y, heading)
         return image if self._image_effects is None else self._image_effects.apply(image)
 
     def apply(self, cmd: Command) -> None:

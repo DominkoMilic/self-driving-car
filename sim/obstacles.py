@@ -1,0 +1,119 @@
+"""Simple obstacles, and a distance sensor that sees them."""
+
+import math
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
+
+import cv2
+import numpy as np
+
+from car.config import CameraConfig, DistanceSensorConfig
+from sim.camera import focal_length_px
+from sim.physics import CarState
+
+# The body of the car around the rear axle centre. Assumed, to be measured in M11.
+CAR_FRONT_M = 0.22
+CAR_REAR_M = -0.05
+CAR_HALF_WIDTH_M = 0.08
+
+NEAREST_DEPTH_M = 0.02  # closer points are drawn as if they were here
+
+
+@dataclass(frozen=True)
+class Obstacle:
+    """An upright cylinder, like a can or a cone without its tip."""
+
+    x_m: float
+    y_m: float
+    radius_m: float = 0.08
+    height_m: float = 0.20
+    colour: tuple[int, int, int] = (200, 90, 40)
+
+
+def in_car_frame(obstacle: Obstacle, x: float, y: float, heading: float) -> tuple[float, float]:
+    """Position of the obstacle's axis: forward and left of the rear axle centre."""
+    dx, dy = obstacle.x_m - x, obstacle.y_m - y
+    cos, sin = math.cos(heading), math.sin(heading)
+    return dx * cos + dy * sin, -dx * sin + dy * cos
+
+
+def gap_m(obstacle: Obstacle, state: CarState) -> float:
+    """Free space between the car's body and the obstacle. Zero or less means contact."""
+    forward, left = in_car_frame(obstacle, state.x_m, state.y_m, state.heading_rad)
+    beyond_x = max(forward - CAR_FRONT_M, CAR_REAR_M - forward, 0.0)
+    beyond_y = max(abs(left) - CAR_HALF_WIDTH_M, 0.0)
+    return math.hypot(beyond_x, beyond_y) - obstacle.radius_m
+
+
+class RaySensor:
+    """Implements DistanceSensor: the nearest hit of a few rays spread over a cone."""
+
+    def __init__(
+        self,
+        config: DistanceSensorConfig,
+        obstacles: Sequence[Obstacle],
+        car_state: Callable[[], CarState],
+    ) -> None:
+        self._config = config
+        self._obstacles = obstacles
+        self._car_state = car_state
+        self._angles = np.linspace(-config.beam_rad / 2, config.beam_rad / 2, config.rays)
+
+    def read(self) -> float:
+        """Distance from the sensor in metres. The maximum range means nothing was seen."""
+        s, nearest = self._car_state(), self._config.max_range_m
+        for obstacle in self._obstacles:
+            forward, left = in_car_frame(obstacle, s.x_m, s.y_m, s.heading_rad)
+            forward -= self._config.forward_offset_m
+            for angle in self._angles:
+                hit = ray_hit_m(forward, left, obstacle.radius_m, angle)
+                if hit is not None:
+                    nearest = min(nearest, hit)
+        return nearest
+
+
+def ray_hit_m(forward: float, left: float, radius: float, angle: float) -> float | None:
+    """Distance along a ray from the origin to a circle, or None if it misses."""
+    if math.hypot(forward, left) <= radius:
+        return 0.0
+    along = forward * math.cos(angle) + left * math.sin(angle)
+    aside = -forward * math.sin(angle) + left * math.cos(angle)
+    if along <= 0.0 or abs(aside) > radius:
+        return None
+    return along - math.sqrt(radius**2 - aside**2)
+
+
+def draw_obstacles(
+    image: np.ndarray,
+    obstacles: Sequence[Obstacle],
+    camera: CameraConfig,
+    x: float,
+    y: float,
+    heading: float,
+) -> None:
+    """Draw the obstacles into a camera image, in place, the farthest first."""
+    placed = [(*in_car_frame(o, x, y, heading), o) for o in obstacles]
+    for forward, left, obstacle in sorted(placed, key=lambda p: -p[0]):
+        if forward - camera.forward_offset_m > obstacle.radius_m:  # all of it is ahead
+            outline = cylinder_outline(forward, left, obstacle, camera)
+            points = np.round(np.clip(outline, -2000, 2000) * 16).astype(np.int32)
+            cv2.fillConvexPoly(image, points, obstacle.colour, cv2.LINE_AA, shift=4)
+
+
+def cylinder_outline(
+    forward: float, left: float, obstacle: Obstacle, camera: CameraConfig
+) -> np.ndarray:
+    """Image positions (column, row) around the visible shape of a cylinder."""
+    around = np.linspace(0.0, 2 * math.pi, 24, endpoint=False)
+    ahead = forward - camera.forward_offset_m + obstacle.radius_m * np.cos(around)
+    ahead = np.tile(ahead, 2)
+    sideways = np.tile(left + obstacle.radius_m * np.sin(around), 2)
+    up = np.repeat([0.0, obstacle.height_m], len(around)) - camera.height_m
+
+    cos, sin = math.cos(camera.pitch_down_rad), math.sin(camera.pitch_down_rad)
+    depth = np.maximum(ahead * cos - up * sin, NEAREST_DEPTH_M)
+    down = -ahead * sin - up * cos
+    focal = focal_length_px(camera)
+    columns = (camera.image_width_px - 1) / 2 - focal * sideways / depth
+    rows = (camera.image_height_px - 1) / 2 + focal * down / depth
+    return cv2.convexHull(np.column_stack((columns, rows)).astype(np.float32))[:, 0]
