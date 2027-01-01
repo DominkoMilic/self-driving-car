@@ -53,7 +53,7 @@ Run scripts as modules from the repository root, e.g. `uv run python -m tools.pl
 - One branch per piece of work, named `feat/what-was-done`, merged into `main` in order.
 - Ask before pushing (the GitHub repository is public) and before adding a dependency.
 - `ml.evaluate --final-test REASON` uses the final test tracks, `ml.evaluate_parking --final-test
-  REASON` the final lots. Only for a finished model.
+  REASON` the final lots, and all new lots from seed 40,000 on. Only for a finished model.
 - No hardware code (`car/real.py`) until the owner starts M11.
 
 - Every new training or evolution gets an entry in `docs/history.yaml`, failed ones too. A test checks
