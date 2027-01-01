@@ -12,8 +12,16 @@ from car.config import (
     SpaceFinderConfig,
     load_config,
 )
-from car.space_finder import SpaceFinder, WantedSpaces
-from sim.parking import CAR_MIDDLE_M, Lot, ParkingBatch, generate_lot, random_errors, told_spaces
+from car.space_finder import SPACES, SpaceFinder, WantedSpaces
+from sim.parking import (
+    CAR_MIDDLE_M,
+    SEEN_M,
+    Lot,
+    ParkingBatch,
+    generate_lot,
+    random_errors,
+    told_spaces,
+)
 
 CAR = load_config(CarConfig, CONFIG_DIR / "car.yaml")
 RING = load_config(DistanceRingConfig, CONFIG_DIR / "distance_ring.yaml")
@@ -107,3 +115,14 @@ def test_the_car_knows_how_many_parked_cars_it_has_measured() -> None:
     assert np.corrcoef(measured, beside)[0, 1] > 0.3
     nothing_seen = SpaceFinder(told_spaces(lots, random_errors([0] * 60, ERRORS)), FINDER, RING)
     assert np.all(nothing_seen.measured() == 0)
+
+
+@pytest.mark.parametrize("way", ["forwards", "backwards", "sideways"])
+def test_a_car_is_never_measured_in_an_empty_space(way: str) -> None:
+    """Once, a sensor that saw nothing in its range was taken for a car at just that distance."""
+    assert FINDER.range_m == SEEN_M
+    lots, told, finder, _ = drive_past(way, 200)
+    seen = finder._seen()
+    for i, lot in enumerate(lots):
+        full = {round(box.x_m / told.pitch_m[i]) for box in lot.parked if box.y_m * lot.side > 0}
+        assert {int(k) - SPACES for k in np.flatnonzero(seen[i])} <= full

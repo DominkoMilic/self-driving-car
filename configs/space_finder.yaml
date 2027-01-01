@@ -17,3 +17,5 @@ slanted_m: 0.020          # and the corners of slanted cars are harder to measur
 spare_m: 0.01
 # A space beside the lane is refused if fewer parked cars than this were measured before reversing:
 least_cars: 2
+# Sensor readings from here on mean that nothing was seen. `ParkingBatch` looks no farther (SEEN_M):
+range_m: 0.60
