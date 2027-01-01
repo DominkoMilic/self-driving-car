@@ -1,0 +1,144 @@
+{
+  "first_lot": 50000,
+  "lots": 3164,
+  "accepted": 3000,
+  "git_commit": "6e5dac64f9af20fbe6d66bb429d45f13cda4b52d-dirty",
+  "ends": {
+    "parked": 2983,
+    "refused": 164,
+    "stuck": 8,
+    "outside": 8,
+    "time limit": 1
+  },
+  "parked": 2983,
+  "touched": 0,
+  "refused": 164,
+  "parked_at_first_try": 2975,
+  "mean_time_s": 11.0,
+  "groups": {
+    "beside, sideways": {
+      "parked": 890,
+      "refused": 164,
+      "stuck": 3,
+      "outside": 3
+    },
+    "right angle, backwards": {
+      "parked": 1068,
+      "stuck": 5,
+      "outside": 1
+    },
+    "slanted, backwards": {
+      "parked": 527,
+      "outside": 1
+    },
+    "slanted, forwards": {
+      "parked": 498,
+      "outside": 3,
+      "time limit": 1
+    }
+  },
+  "failed": [
+    {
+      "lot": 50061,
+      "way": "backwards",
+      "end": "stuck",
+      "off_goal_m": 0.025
+    },
+    {
+      "lot": 50146,
+      "way": "forwards",
+      "end": "outside",
+      "off_goal_m": 0.054
+    },
+    {
+      "lot": 50261,
+      "way": "backwards",
+      "end": "stuck",
+      "off_goal_m": 0.584
+    },
+    {
+      "lot": 50600,
+      "way": "sideways",
+      "end": "stuck",
+      "off_goal_m": 0.184
+    },
+    {
+      "lot": 50674,
+      "way": "forwards",
+      "end": "outside",
+      "off_goal_m": 0.036
+    },
+    {
+      "lot": 50686,
+      "way": "backwards",
+      "end": "outside",
+      "off_goal_m": 0.03
+    },
+    {
+      "lot": 50690,
+      "way": "sideways",
+      "end": "stuck",
+      "off_goal_m": 0.019
+    },
+    {
+      "lot": 51183,
+      "way": "backwards",
+      "end": "stuck",
+      "off_goal_m": 0.024
+    },
+    {
+      "lot": 51313,
+      "way": "forwards",
+      "end": "time limit",
+      "off_goal_m": 0.041
+    },
+    {
+      "lot": 51467,
+      "way": "sideways",
+      "end": "outside",
+      "off_goal_m": 0.029
+    },
+    {
+      "lot": 52075,
+      "way": "backwards",
+      "end": "stuck",
+      "off_goal_m": 0.022
+    },
+    {
+      "lot": 52304,
+      "way": "forwards",
+      "end": "outside",
+      "off_goal_m": 0.038
+    },
+    {
+      "lot": 52329,
+      "way": "sideways",
+      "end": "stuck",
+      "off_goal_m": 0.044
+    },
+    {
+      "lot": 52397,
+      "way": "sideways",
+      "end": "outside",
+      "off_goal_m": 0.036
+    },
+    {
+      "lot": 52626,
+      "way": "backwards",
+      "end": "stuck",
+      "off_goal_m": 0.026
+    },
+    {
+      "lot": 52806,
+      "way": "sideways",
+      "end": "outside",
+      "off_goal_m": 0.025
+    },
+    {
+      "lot": 53137,
+      "way": "backwards",
+      "end": "outside",
+      "off_goal_m": 0.035
+    }
+  ]
+}

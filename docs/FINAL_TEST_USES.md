@@ -8,3 +8,4 @@
 - 2027-01-01 22:41, `parking forwards, 3000 new lots, park-forwards-errors-20270101-192453`, 4cf161cc1ad50925592984c4e789a8db1b9bfb56: The owner's rule: 3,000 accepted lots, 0 touches, at most 1 in 100 not parked
 - 2027-01-01 22:42, `parking backwards, 3000 new lots, park-backwards-errors-20270101-202227`, 4cf161cc1ad50925592984c4e789a8db1b9bfb56-dirty: The owner's rule: 3,000 accepted lots, 0 touches, at most 1 in 100 not parked
 - 2027-01-01 22:43, `parking sideways, 3000 new lots, park-sideways-errors-20270101-174816`, 4cf161cc1ad50925592984c4e789a8db1b9bfb56-dirty: The owner's rule: 3,000 accepted lots, 0 touches, at most 1 in 100 not parked
+- 2027-01-01 22:46, `one car, 3000 mixed lots from 50000`, 6e5dac64f9af20fbe6d66bb429d45f13cda4b52d: One car for all three ways, the owner's rule: 3,000 accepted lots, 0 touches, at most 1 in 100 not parked

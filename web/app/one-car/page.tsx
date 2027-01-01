@@ -41,7 +41,7 @@ export default function OneCarPage() {
             <div className="mt-4 max-w-xl">
               <Pairs
                 pairs={groups.map(([name, { refused = 0, parked = 0, ...failed }]) => [
-                  name[0].toUpperCase() + name.slice(1),
+                  name.replace("beside", "beside the lane").replace(/^./, (c) => c.toUpperCase()),
                   `${parked} of ${parked + Object.values(failed).reduce((a, b) => a + b, 0)}${refused ? `, ${refused} refused` : ""}`,
                 ])}
               />

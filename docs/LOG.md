@@ -993,3 +993,36 @@ to 6 cm. Now such readings are ignored (`range_m`), and a test makes sure that n
 
 Nothing was touched. All tables above this point, and the tests in lots 32,000-32,999 on the web page, were measured before
 this correction. In most of the sideways failures that remain, the car could only measure parked cars on one side of the space.
+
+### The final check of the three ways
+
+3,000 accepted lots for each way from seed 40,000 on, which nothing had used before. With the errors of a real car, the guard, the
+space finder and up to three tries. Each car drove them once (`docs/FINAL_TEST_USES.md`).
+
+| Way | Parked | Not parked (at most 30) | Touched (0) | Refused |
+|---|---|---|---|---|
+| Forwards | 2,989 of 3,000 (99.6%) | 11 | 0 | 0 |
+| Backwards | 2,992 of 3,000 (99.7%) | 8 | 0 | 0 |
+| Sideways | 2,970 of 3,000 (99.0%) | 30 | 0 | 495 of 3,495 (14.2%) |
+
+All three pass. **Sideways has no margin:** it used all 30 failures that the rule allows. Its true rate may well be a little below
+99%. In all failures the car stood still without touching anything.
+
+Limits of this result: the sizes of the simulated errors are assumptions, and the car knows exactly how far it has driven. A real car
+has to measure that, for example with encoders on the wheels. Both must be measured in M11, and the cars trained again if they differ.
+
+### One car for all three ways
+
+`ml/one_car.py` is one car with the three networks (1,946 weights together, `models/parking_car.npz`). `car/parking_way.py` chooses the
+way from the direction of the space: beside the lane sideways, slanted the way that fits the slant, and at a right angle
+backwards, unless it was told otherwise. A wish that does not fit the space is refused. In the test, all kinds of spaces are
+mixed, a third of the lots made for each way. Right-angle spaces that were made for forwards are then parked backwards.
+
+| Mixed lots | Parked | Touched | Refused |
+|---|---|---|---|
+| First test, from seed 35,000 | 997 of 1,000 | 0 | 54 |
+| **Final test, from seed 50,000** | **2,983 of 3,000 (99.4%)** | **0** | 164 of 3,164 (5.2%) |
+
+By kind in the final test: beside the lane 890 of 896, right angle 1,068 of 1,074, slanted backwards 527 of 528, slanted
+forwards 498 of 502. Forwards at a right angle was not part of this test, because the car never chooses it by itself. The car
+knows the kind of space it was told. Recognising the kind from sensors alone is not solved here.
