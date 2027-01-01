@@ -1,16 +1,15 @@
 import * as THREE from "three";
 import type { Path } from "./replay.ts";
-import { trackShape } from "./track.ts";
-import type { Road, TrackData } from "./types.ts";
+import type { Point, TrackShape } from "./track.ts";
 
 const MARGIN_M = 0.5;
 const THICKNESS_M = 0.1;
 const LINE_HEIGHT_M = 0.002;
+const SPACE_HEIGHT_M = 0.0015;
 const TRAIL_HEIGHT_M = 0.004;
 
-/** A floating floor with a red edge and the road markings of one track. */
-export function buildGround(track: TrackData, road: Road): THREE.Group {
-  const { pieces, bounds } = trackShape(track, road);
+/** A floating floor with a red edge and the markings of one track or parking lot. */
+export function buildGround({ pieces, bounds }: TrackShape): THREE.Group {
   const size = bounds.size + 2 * MARGIN_M;
   const ground = new THREE.Group();
 
@@ -35,13 +34,21 @@ export function buildGround(track: TrackData, road: Road): THREE.Group {
   );
   rim.position.set(bounds.x, bounds.y, -0.014);
 
-  const corners = pieces.flatMap(([a, b, c, d]) => [a, b, c, a, c, d]);
-  const lines = new THREE.Mesh(
-    flatGeometry(corners.flatMap(([x, y]) => [x, y, LINE_HEIGHT_M])),
-    new THREE.MeshBasicMaterial({ color: "#e9ebee", side: THREE.DoubleSide, toneMapped: false }),
-  );
-  ground.add(rim, floor, edge, lines);
+  ground.add(rim, floor, edge, paint(pieces, "#e9ebee", LINE_HEIGHT_M));
   return ground;
+}
+
+/** The space where a car should park. */
+export const buildSpace = (corners: Point[], colour: string): THREE.Mesh =>
+  paint([corners], colour, SPACE_HEIGHT_M);
+
+/** Four-sided pieces of paint on the floor. */
+function paint(pieces: Point[][], color: string, height: number): THREE.Mesh {
+  const corners = pieces.flatMap(([a, b, c, d]) => [a, b, c, a, c, d]);
+  return new THREE.Mesh(
+    flatGeometry(corners.flatMap(([x, y]) => [x, y, height])),
+    new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide, toneMapped: false }),
+  );
 }
 
 /** A ribbon on the floor along a path. Six corners per step, so a part of it can be drawn. */

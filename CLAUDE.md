@@ -24,6 +24,10 @@ uv run python -m tools.obstacle_test runs/train-<time>/best.onnx --randomize   #
 uv run python -m ml.evolve                                      # writes runs/evolve-<time>/
 uv run python -m tools.build_replay                             # writes web/public/replay/
 uv run python -m tools.build_obstacles runs/train-<time>/best.onnx   # obstacle drives for the page
+uv run python -m tools.lot_sheet                                # parking lots, runs/lot_sheet.png
+uv run python -m ml.evolve_parking --way forwards               # writes runs/park-forwards-<time>/
+uv run python -m ml.evaluate_parking runs/park-forwards-<time>/ # parking test
+uv run python -m tools.build_parking runs/park-forwards-<time>/ # parking drives for the page
 
 cd web && npm ci         # replay page: install
 npm run dev              # open http://localhost:3000
@@ -40,7 +44,8 @@ Run scripts as modules from the repository root, e.g. `uv run python -m tools.pl
 - At the end of a milestone: update `docs/LOG.md` and the line above, then commit.
 - One branch per piece of work, named `feat/what-was-done`, merged into `main` in order.
 - Ask before pushing (the GitHub repository is public) and before adding a dependency.
-- `ml.evaluate --final-test REASON` uses the final test tracks. Only for a finished model.
+- `ml.evaluate --final-test REASON` uses the final test tracks, `ml.evaluate_parking --final-test
+  REASON` the final lots. Only for a finished model.
 - No hardware code (`car/real.py`) until the owner starts M11.
 
 ## Conventions

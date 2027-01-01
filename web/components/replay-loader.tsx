@@ -30,7 +30,7 @@ export function ReplayLoader() {
       </header>
       <main>
         <Band>
-          <p role="status">{error || "Loading the recorded drives (about 6 MB)"}</p>
+          <p role="status">{error || "Loading the recorded drives (about 10 MB)"}</p>
         </Band>
       </main>
     </>

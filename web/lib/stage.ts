@@ -3,7 +3,9 @@ import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { CarSet } from "./car-set.ts";
-import { buildGround, buildTrail, disposeAll } from "./ground.ts";
+import { PARKED_COLOUR, WANTED_COLOUR } from "./draw-map.ts";
+import { buildGround, buildSpace, buildTrail, disposeAll } from "./ground.ts";
+import { cornersOf, parkedPose } from "./lot.ts";
 import { obstaclesOf, raysOf, type Layers } from "./obstacles.ts";
 import { warningsOf } from "./parking-aid.ts";
 import { CAR_COLOUR, type Scene } from "./player.ts";
@@ -28,6 +30,9 @@ const MAX_PIXEL_RATIO = 2;
 const FREE_FOV = 38;
 const WHITE = "#ffffff";
 const SHORT_TRAIL = 20;
+/** Size of most tracks. The overview of a parking lot is nearer by as much as it is smaller. */
+const USUAL_SIZE_M = 6;
+
 const CLICK_RADIUS_PX = 32;
 const LABEL_SPACE_PX = [44, 22];
 const FAINT_OPACITY = 0.2;
@@ -50,6 +55,11 @@ export class Stage {
   private faint: CarSet | null = null;
   private trails: THREE.Mesh[] = [];
   private labels: (THREE.Sprite | null)[] = [];
+  private parked: CarSet | null = null;
+  /** Of the floor, in metres. */
+  private size = 0;
+  private middle: [number, number] = [0, 0];
+  private lotInView = false;
   private smoke: Smoke | null = null;
   private obstacles = new THREE.Group();
   private rays: RayFan | null = null;
@@ -126,8 +136,11 @@ export class Stage {
   private build(scene: Scene): void {
     this.clear();
     this.scene = scene;
-    const { meta } = this.replay;
-    this.content.add(buildGround(meta.tracks[scene.track], meta.road));
+    const shape = this.replay.shape(scene.track);
+    this.content.add(buildGround(shape));
+    this.addLot(scene);
+    this.size = shape.bounds.size;
+    this.middle = [shape.bounds.x, shape.bounds.y];
 
     this.solid = new CarSet(scene.items.length);
     this.faint = new CarSet(scene.items.length, FAINT_OPACITY);
@@ -138,7 +151,7 @@ export class Stage {
     this.obstacles = buildObstacles(obstaclesOf(this.replay, scene), size.radius, size.height);
     const zones = scene.items.map(({ drive }) => this.replay.setupOf(drive)?.zones.length ?? 0);
     this.rays = new RayFan(zones.reduce((sum, n) => sum + n, 0));
-    const aid = scene.items.some(({ drive }) => this.replay.setupOf(drive)) && this.replay.obstacles?.meta.aid;
+    const aid = scene.levels && this.replay.aidOf(scene.items[0]?.drive);
     this.levels = aid ? scene.items.map(() => new LevelRing(aid)) : [];
     this.content.add(this.obstacles, this.rays, ...this.levels);
 
@@ -152,6 +165,20 @@ export class Stage {
       this.content.add(trail);
       if (label) this.content.add(label);
     }
+  }
+
+  /** The wanted space and the parked cars of a parking lot. */
+  private addLot(scene: Scene): void {
+    const lot = this.replay.lotOf(scene.track);
+    const middle = this.replay.parking[0]?.meta.aid.body[0] ?? 0;
+    if (!lot) return;
+    this.content.add(buildSpace(cornersOf(lot.wanted), WANTED_COLOUR));
+    this.parked = new CarSet(lot.parked.length);
+    lot.parked.forEach((box, i) => {
+      this.parked!.place(i, parkedPose(box, middle));
+      this.parked!.colour(i, new THREE.Color(PARKED_COLOUR));
+    });
+    this.content.add(this.parked);
   }
 
   private placeCars(scene: Scene, mode: CameraMode, followed: number, clock: number): void {
@@ -212,7 +239,8 @@ export class Stage {
     this.followed = followed;
     this.controls.enabled = mode !== "driver";
     if (mode === "driver" && pose) return this.sitInCar(pose);
-    if (fresh) {
+    const moved = mode === "free" && this.isLot() !== this.lotInView;
+    if (fresh || moved) {
       this.setLens(FREE_FOV);
       if (mode === "follow" && pose) this.goBehind(pose);
       else this.goToOverview();
@@ -221,10 +249,18 @@ export class Stage {
     this.controls.update();
   }
 
+  private isLot(): boolean {
+    return this.scene !== null && this.replay.lotOf(this.scene.track) !== undefined;
+  }
+
   private goToOverview(): void {
-    const away = this.camera.aspect < 1.2 ? 1.08 : 0.95; // a narrow picture needs more distance
-    this.controls.target.set(0, 0, -0.2);
-    this.camera.position.set(3.2 * away, -7.6 * away, 5.4 * away);
+    const narrow = this.camera.aspect < 1.2 ? 1.08 : 0.95; // a narrow picture needs more distance
+    const lot = this.isLot();
+    const away = narrow * (lot ? this.size / USUAL_SIZE_M : 1);
+    const [x, y] = lot ? this.middle : [0, 0];
+    this.lotInView = lot;
+    this.controls.target.set(x, y, -0.2 * away);
+    this.camera.position.set(x + 3.2 * away, y - 7.6 * away, 5.4 * away);
   }
 
   private goBehind(pose: Pose): void {
@@ -285,6 +321,7 @@ export class Stage {
     this.smoke?.dispose();
     this.solid?.dispose();
     this.faint?.dispose();
+    this.parked?.dispose();
     for (const label of this.labels) {
       label?.material.map?.dispose();
       label?.material.dispose();
@@ -292,6 +329,8 @@ export class Stage {
     if (this.solid && this.faint && this.smoke) {
       this.content.remove(this.solid, this.faint, this.smoke);
     }
+    if (this.parked) this.content.remove(this.parked);
+    this.parked = null;
     disposeAll(this.content);
     this.content.clear();
     this.trails = [];

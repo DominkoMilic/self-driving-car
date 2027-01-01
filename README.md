@@ -88,13 +88,25 @@ A second way to learn, without an expert to copy: 48 cars with random networks d
 best ones breed the next generation. `--resume` continues, also after raising `generations` in
 `configs/evolve.yaml`.
 
+## Parking
+
+```bash
+uv run python -m tools.lot_sheet                                 # pictures of random parking lots
+uv run python -m ml.evolve_parking --way forwards                # writes runs/park-forwards-<time>/
+uv run python -m ml.evaluate_parking runs/park-forwards-<time>/  # test in lots it never saw
+```
+
+Cars with a tiny random network learn to park by evolution. They use the 12 distance sensors and the
+place of the wanted space, and control steering and speed.
+
 ## Replay page
 
 `web/` is a Next.js app that plays back the recorded drives: all cars of a generation, one car
 with its camera view, or the best car of every generation together. **3D** shows the same drives
 with a free camera, a camera that follows a car, or the view from the car. **Avoiding obstacles**
 shows what the distance sensors measure. Like the parking aid of a real car, it shows five distance
-levels in 12 directions. The levels, the sensor rays and the obstacles can be switched off.
+levels in 12 directions. The levels, the sensor rays and the obstacles can be switched off. **Parking** shows every generation
+of the parking cars in the same lots.
 
 ```bash
 cd web
@@ -104,7 +116,8 @@ npm run dev        # http://localhost:3000
 
 The drives are in `web/public/replay/`. To replace them with your latest evolution and training
 runs, run `uv run python -m tools.build_replay` in the repository root and commit the result. The
-obstacle drives come from `uv run python -m tools.build_obstacles runs/train-<time>/best.onnx`.
+obstacle drives come from `uv run python -m tools.build_obstacles runs/train-<time>/best.onnx`, and the
+parking drives from `uv run python -m tools.build_parking runs/park-<way>-<time>/`.
 
 **Deploy to Vercel:** import this repository at vercel.com/new, set **Root Directory** to `web`
 and press Deploy. Everything else is detected, and no environment variables are needed. Vercel

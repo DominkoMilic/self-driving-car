@@ -13,7 +13,7 @@ type Props = { replay: Replay; drive: Drive; time: number };
 
 /** The display that a driver would see: five levels and the distance in every direction. */
 export function ParkingAid({ replay, drive, time }: Props) {
-  const { aid } = replay.obstacles!.meta;
+  const aid = replay.aidOf(drive)!;
   const shapes = useMemo(() => aidBands(aid).map((bands) => bands.map((b) => b.map(toSvg).join(" "))), [aid]);
   const warnings = warningsOf(replay, drive, time);
   const [forward, halfLength, halfWidth] = aid.body;

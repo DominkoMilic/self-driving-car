@@ -5,7 +5,8 @@
 export type PathPosition = [number, number, number, number, number];
 
 export type Drive = {
-  track: number;
+  /** Seed of the track, or the name of a parking lot. */
+  track: number | string;
   /** 1 is anticlockwise, -1 is clockwise. */
   direction: 1 | -1;
   end: string;
@@ -14,6 +15,8 @@ export type Drive = {
   /** Mean distance from the centre line. */
   center: number;
   path: PathPosition;
+  /** First free space of the parking aid, if it was recorded. Every step has one per sensor. */
+  aid?: number;
 };
 
 /** A drive with obstacles, and what the distance sensors measured. */
@@ -24,7 +27,6 @@ export type ObstacleDrive = Drive & {
   obstacles: [number, number][];
   /** First reading of this drive. Every step has one reading per zone. */
   scan: number;
-  /** First free space of the parking aid. Every step has one per sensor. */
   aid: number;
 };
 
@@ -49,24 +51,65 @@ export type ObstacleMeta = {
   pathBytes: number;
   /** Size of the sensor readings. The free spaces of the parking aid follow them. */
   scanBytes: number;
-  aid: {
-    /** Direction of every sensor, 0 = ahead, positive = left. */
-    angles: number[];
-    /** Free space in metres where levels 1 to 5 begin. */
-    limits: number[];
-    /** The body: its middle ahead of the rear axle, half its length and half its width. */
-    body: [number, number, number];
-  };
+  aid: Aid;
   setups: Setup[];
 };
 
-/** Ways to end a drive that are not a failure. */
-const GOOD_ENDS = ["finished", "stopped", "needless stop"];
+/** The parking aid. */
+export type Aid = {
+  /** Direction of every sensor, 0 = ahead, positive = left. */
+  angles: number[];
+  /** Free space in metres where levels 1 to 5 begin. */
+  limits: number[];
+  /** The body: its middle ahead of the rear axle, half its length and half its width. */
+  body: [number, number, number];
+};
+
+/** Middle x and y, direction, half the length and half the width. */
+export type LotBox = [number, number, number, number, number];
+
+export type LotData = {
+  kind: string;
+  spaces: LotBox[];
+  parked: LotBox[];
+  wanted: LotBox;
+  /** Where the rear axle must end, and the direction. */
+  goal: [number, number, number];
+};
+
+export type Way = "forwards" | "backwards" | "sideways";
+
+/** public/replay/parking-<way>.json, written by tools/build_parking.py. */
+export type ParkingMeta = {
+  way: Way;
+  run: string;
+  readingStep: number;
+  /** Size of the packed paths. The free spaces of the parking aid follow them. */
+  pathBytes: number;
+  aid: Aid;
+  lots: Record<string, LotData>;
+  /** Cars in a generation. Only some of them are shown. */
+  population: number;
+  /** The generations that are shown. */
+  numbers: number[];
+  stats: { best: number; mean: number; parked: number; runs: number }[];
+  generations: { cars: Car[]; expert: Drive[] }[];
+  showcase: Entry[];
+  /** The test in lots that were used once: lots parked by the first and by the finished car. */
+  test: { lots: number; first: number; chosen: number };
+};
+
+/** Ways to end a drive without a crash or leaving the road. */
+const GOOD_ENDS = ["finished", "stopped", "needless stop", "parked", "not parked", "left the lot"];
 export const failed = (drive: Drive): boolean => !GOOD_ENDS.includes(drive.end);
 
 /** One car, with one drive on every track of its group. */
 export type Entry = { score: number; drives: Drive[] };
-export type Car = Entry & { parents: number[] };
+export type Car = Entry & {
+  parents: number[];
+  /** Its number in the generation, where not all cars are shown. */
+  number?: number;
+};
 
 export type TrackData = { length: number; points: number[] };
 
