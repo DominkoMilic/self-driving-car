@@ -88,7 +88,7 @@ export function CompareRuns({ runs }: { runs: Run[] }) {
               <section key={id} className="min-w-0">
                 <Title>{title}</Title>
                 <Note>
-                  {id === "share" ? "All cars of every generation." : id === "score" ? `The ${line.toLowerCase()} of every generation.` : "Lower is better."}
+                  {id === "share" ? "All cars of every generation." : id === "score" ? `The ${line.toLowerCase()} of every generation.` : id === "copied" ? "Higher is better." : "Lower is better."}
                   {id === "share" && chosen.length > 1 && " A lower line can also mean harder practice, or cars that vary more. To see which finished car is better, use the tests above."}
                 </Note>
                 <LineChart

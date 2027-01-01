@@ -34,6 +34,7 @@ uv run python -m ml.evaluate_parking runs/park-forwards-<time>/ # parking test
 uv run python -m ml.evaluate_parking RUN --errors --new-lots 32000 1000 --tries 3   # large test
 uv run python -m tools.build_parking runs/park-forwards-<time>/ # parking drives for the page
 uv run python -m ml.one_car test --lots 30000 1000              # the finished parking car, models/parking_car.npz
+uv run python -m ml.one_network train                           # experiment: one network for all ways
 uv run python -m tools.build_one_car                            # its drives for the page
 uv run python -m tools.build_history                            # numbers of the history pages
 uv run python -m tools.build_history --replays                  # and the drives you can watch there

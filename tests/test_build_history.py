@@ -15,6 +15,7 @@ def test_every_run_in_the_log_is_in_the_history() -> None:
     known = {run["run"] for run in WORDS_DATA["runs"].values()}
     known |= {run["run"] for run in WORDS_DATA["false_starts"]}
     named = set(re.findall(r"park-[a-z]+(?:-errors)?-\d{8}-\d{6}", LOG))
+    named |= set(re.findall(r"one-network-\d{8}-\d{6}", LOG))
     named |= set(re.findall(r"(?:`|runs/)(m8-[a-z0-9-]+)", LOG))
     assert named and named <= known
 
@@ -35,6 +36,8 @@ def test_the_numbers_of_the_page_agree_with_the_log() -> None:
     assert result("m8-small", "tracks final test 20 True") == (19, 20)
     assert result("m8-plain-perfect", "tracks validation 100 True") == (9, 100)
     assert result("park-sideways", "lots final") == (48, 50)
+    assert result("hard-sideways", "lots 40000 3000 True, may refuse a space") == (2970, 3000)
+    assert result("one-network", "mixed 36200 3000") == (2969, 3000)
     assert ["Drives in total", 1_720_320] in runs["park-sideways"]["settings"]
     assert ["Drives in total", 579_840] in runs["park-backwards"]["settings"]
 

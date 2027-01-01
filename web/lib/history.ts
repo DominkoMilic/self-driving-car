@@ -2,7 +2,7 @@
 import type { Way } from "./types.ts";
 
 export type Chart = {
-  id: "share" | "score" | "error";
+  id: "share" | "score" | "error" | "copied" | "difference";
   title: string;
   unit: string;
   /** One value for every one of the `numbers` of the run. */

@@ -1026,3 +1026,22 @@ mixed, a third of the lots made for each way. Right-angle spaces that were made 
 By kind in the final test: beside the lane 890 of 896, right angle 1,068 of 1,074, slanted backwards 527 of 528, slanted
 forwards 498 of 502. Forwards at a right angle was not part of this test, because the car never chooses it by itself. The car
 knows the kind of space it was told. Recognising the kind from sensors alone is not solved here.
+
+### Experiment: one network for all three ways
+
+`ml/one_network.py`, run `one-network-20270101-225755`. One network with 64 neurons (1,858 weights) instead of three sets of small
+ones. It is also told the way and the number of the move. It copied the finished car: in the first round that car drove, in five
+more rounds the new network drove and the finished car showed what it would have done there (DAgger). 1,600 training lots in every
+round, 8 minutes in total. The last round was tested, in lots that neither car had driven. The rule was set before: it must beat the
+car with three networks, or that car stays.
+
+| Same mixed lots, from seed 36,200 | Parked | Touched | Refused |
+|---|---|---|---|
+| Three networks | **2,979 of 3,000 (99.3%)** | 0 | 139 |
+| One network | 2,969 of 3,000 (99.0%) | 0 | 133 |
+
+It did not beat it, so the car with three networks stays. 18 lots defeated both.
+
+Here DAgger was essential: after only copying the finished car's own drives, the network parked in 33 of 400 lots, after one round of
+corrections in 384. For following a track it had shown no benefit (M8). A difference is that almost no network left the road there.
+This does not contradict M9C, where evolving a single network failed: copying a car that can already do it is easier than finding it out.

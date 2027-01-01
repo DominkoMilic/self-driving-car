@@ -101,7 +101,10 @@
    "title": "One car for all three ways",
    "log": "One car for all three ways",
    "tried": "Put the three networks into one car that looks at how the space lies and chooses the way to park.",
-   "found": "It passed the same rule in mixed lots that it had never seen, and touched nothing. Watch it on the page of the finished car."
+   "found": "It passed the same rule in mixed lots that it had never seen, and touched nothing. Watch it on the page of the finished car. One network for everything was nearly as good, but not better.",
+   "runs": [
+    "one-network"
+   ]
   }
  ],
  "runs": [
@@ -8877,6 +8880,112 @@
    "id": "hard-backwards",
    "step": "M9C-reliability",
    "replay": true
+  },
+  {
+   "kind": "training",
+   "way": null,
+   "unit": "Round",
+   "numbers": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5
+   ],
+   "charts": [
+    {
+     "id": "copied",
+     "title": "Lots parked",
+     "unit": "%",
+     "lines": [
+      {
+       "name": "On lots for choosing",
+       "values": [
+        8.2,
+        96.0,
+        99.2,
+        99.2,
+        99.8,
+        99.5
+       ]
+      }
+     ]
+    },
+    {
+     "id": "difference",
+     "title": "Average difference",
+     "unit": "",
+     "lines": [
+      {
+       "name": "On the examples it learned from",
+       "values": [
+        0.0938,
+        0.0488,
+        0.0381,
+        0.0305,
+        0.0261,
+        0.0233
+       ]
+      }
+     ]
+    }
+   ],
+   "settings": [
+    [
+     "Rounds",
+     6
+    ],
+    [
+     "Lots in a round",
+     1600
+    ],
+    [
+     "Examples to learn from",
+     2471204
+    ],
+    [
+     "Weights of the network",
+     1858
+    ]
+   ],
+   "hours": 0.1,
+   "measure": "copying the parking car",
+   "date": "2027-01-01 22:57",
+   "commit": "02f347c",
+   "tests": [
+    {
+     "id": "mixed 36200 3000",
+     "title": "3,000 mixed lots that it accepted",
+     "good": 2969,
+     "total": 3000,
+     "word": "parked",
+     "facts": [
+      [
+       "Touched a parked car",
+       0
+      ],
+      [
+       "Refused before parking",
+       "133 of 3,133"
+      ],
+      [
+       "The car with three networks",
+       "2,979 of 3,000"
+      ]
+     ]
+    }
+   ],
+   "run": "one-network-20270101-225755",
+   "title": "One network for everything",
+   "goal": "Replace the three networks of the finished car with a single one that knows all ways to park.",
+   "result": "It copied the finished car and parked nearly as well, but not better. So the finished car keeps its three networks.",
+   "status": "finished",
+   "from": null,
+   "page": null,
+   "id": "one-network",
+   "step": "M9C-one",
+   "replay": false
   }
  ],
  "falseStarts": [

@@ -6,15 +6,17 @@ import { Note, Title } from "./ui";
 
 const COLOURS = ["var(--color-best)", "var(--color-mean)"];
 
-const NOTES: Record<string, string> = {
+const NOTES: Record<Run["charts"][number]["id"], string> = {
   share: "All cars of a generation, and most of them are random variations of the good ones. So the finished car does better than this line.",
   score: "Every generation gets new tracks or lots, so the lines go up and down a little.",
+  copied: "400 lots after every round. In round 0 it only saw how the finished car drives. After that, it drove by itself and was corrected.",
+  difference: "Between its commands and those of the finished car. Steering and speed go from -1 to 1.",
   error: "Steering goes from -1 to 1. Round 0 is the untrained network.",
 };
 
 export function RunCharts({ run }: { run: Run }) {
   return run.charts.map((chart) => {
-    const digits = chart.id === "error" ? 4 : 0;
+    const digits = chart.id === "error" || chart.id === "difference" ? 4 : 0;
     return (
       <section key={chart.id} className="min-w-0">
         <Title>{chart.title}</Title>

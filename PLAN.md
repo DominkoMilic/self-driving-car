@@ -417,7 +417,7 @@ python -m ml.train --config configs/train.yaml --device cuda --resume
 
 ### M11. Hardware (only when the owner starts it)
 
-Expected parts: Raspberry Pi 5 (4 GB), wide-angle camera, small car chassis with real steering, motor driver, distance sensor, battery, microSD card. Check that the chassis has **steered front wheels**. Many cheap kits turn by running the left and right wheels at different speeds, which does not match our physics.
+Expected parts: Raspberry Pi 5 (4 GB), wide-angle camera, small car chassis with real steering, motor driver, distance sensor, battery, microSD card. Check that the chassis has **steered front wheels**. Parking needs two things that are not in this list: distance sensors all around the car (the simulator has 12, each with 8 zones), and a way to measure how far the car has driven, for example encoders on the wheels. Many cheap kits turn by running the left and right wheels at different speeds, which does not match our physics.
 
 Order of work:
 1. Test each part alone, with the wheels off the ground.
