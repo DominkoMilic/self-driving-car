@@ -13,6 +13,7 @@ space finder, even if it evolved without them, so all cars take the same test.
 
 import argparse
 import json
+import math
 import os
 from collections import Counter
 from concurrent.futures import Executor, ProcessPoolExecutor
@@ -34,6 +35,8 @@ CHOICE_LOTS = range(10_000, 10_100)
 VALIDATION_LOTS = range(10_100, 10_150)
 FINAL_LOTS = range(20_000, 20_050)
 NEW_LOTS_FROM = 30_000
+FINAL_NEW_LOTS_FROM = 40_000  # only for finished cars
+MOST_REFUSED = 10  # lots for every accepted one, then the test gives up
 CANDIDATES = 30  # best cars of the last generations
 
 
@@ -89,15 +92,28 @@ def choose(
 def test_new_lots(
     car: np.ndarray, first: int, count: int, way: str, hidden: int, pool: Executor, setting: Setting
 ) -> dict[str, Any]:
-    """Seeds from NEW_LOTS_FROM on are used for nothing else, except for earlier tests like this."""
+    """`count` lots from seed `first` on. If the car may refuse, until it has accepted so many.
+
+    Seeds from NEW_LOTS_FROM on are used for nothing else, except for earlier tests like this.
+    """
     if first < NEW_LOTS_FROM:
         raise SystemExit(f"new lots begin at seed {NEW_LOTS_FROM}")
-    lots = range(first, first + count)
-    runs = drive_all(car[None], list(lots), way, FULL, hidden, pool, setting=setting)[0]
+    runs: list[ParkingRun] = []
+    while (accepted := sum(run.end != "refused" for run in runs)) < count:
+        start = first + len(runs)
+        seeds = list(range(start, start + math.ceil(1.1 * (count - accepted))))
+        seeds = seeds if setting.refuse else seeds[: count - accepted]
+        runs += drive_all(car[None], seeds, way, FULL, hidden, pool, setting=setting)[0]
+        if len(runs) > MOST_REFUSED * count:
+            raise SystemExit("the car refuses nearly all lots")
+    counted = np.cumsum([run.end != "refused" for run in runs])
+    runs = runs[: int(np.searchsorted(counted, count)) + 1]  # not one lot more than needed
+    lots = range(first, first + len(runs))
     ends = Counter(run.end for run in runs)
     return {
         "first_lot": first,
-        "lots": count,
+        "lots": len(runs),
+        "accepted": count,
         "setting": asdict(setting),
         "git_commit": git_commit(),
         "ends": dict(ends),
@@ -105,11 +121,11 @@ def test_new_lots(
         "touched": ends["hit"],
         "refused": ends["refused"],
         "parked_at_first_try": sum(r.end == "parked" and r.tries == 1 for r in runs),
-        "mean_time_s": round(float(np.mean([r.time_s for r in runs])), 1),
+        "mean_time_s": round(float(np.mean([r.time_s for r in runs if r.end != "refused"])), 1),
         "failed": [
             {"lot": lot, "end": r.end, "off_goal_m": round(r.off_goal_m, 3)}
             for lot, r in zip(lots, runs, strict=True)
-            if r.end != "parked"
+            if r.end not in ("parked", "refused")
         ],
     }
 
@@ -140,6 +156,11 @@ def main() -> None:
             chosen = choose(args.run, way, hidden, pool, setting)
             np.savez_compressed(chosen_file, weights=chosen)
         if args.new_lots:
+            if args.new_lots[0] >= FINAL_NEW_LOTS_FROM:
+                if not args.final_test:
+                    raise SystemExit("these lots are for finished cars, give a --final-test REASON")
+                use = f"parking {way}, {args.new_lots[1]} new lots, {args.run.name}"
+                record_test_use(use, args.final_test)
             car = Setting(args.errors, True, args.errors, args.tries, args.refuse)
             report = test_new_lots(chosen, *args.new_lots, way, hidden, pool, car)
             print({k: v for k, v in report.items() if k != "failed"})
