@@ -239,7 +239,7 @@ const WAY_TEXTS: Record<Way, string> = {
 };
 
 function parkingText({ way, numbers, population }: ParkingMeta): string {
-  return `${numbers.at(-1)! + 1} generations of ${population} cars learn to ${WAY_TEXTS[way]}. They control steering and speed, and only know the 12 distance sensors and the place of the green space, not the camera image. Nobody shows them how to park: they only get a score for where they end up. Every car drives alone.`;
+  return `${numbers.at(-1)! + 1} generations of ${population} cars learn to ${WAY_TEXTS[way]}. They control steering and speed, and only know the 12 distance sensors and the place of the green space, not the camera image. Nobody shows them how to park: they only get a score for where they end up.${way === "forwards" ? "" : " Driving past the space first counts as getting closer."} Every car drives alone.`;
 }
 
 /** The test in lots that nobody used before. */

@@ -17,8 +17,9 @@ import math
 import os
 import time
 from collections import Counter
+from collections.abc import Mapping
 from concurrent.futures import Executor, ProcessPoolExecutor
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from functools import cache
 from multiprocessing import get_context
 from pathlib import Path
@@ -27,10 +28,16 @@ import numpy as np
 
 from car.config import CONFIG_DIR, EvolveParkingConfig, ParkingConfig, load_config
 from ml.dataset import git_commit
-from ml.park import ParkingRun, park_all, score, weight_count
+from ml.park import ParkingRun, park_all, weight_count
+from ml.park import scores as scores_of
 from sim.parking import WAYS, generate_lot
 
 TRAINING_LOTS = 10_000  # seeds below this number. The tests use higher ones.
+# How difficult the lots are where the car starts at the beginning of the way, and the others, where
+# it starts nearer: (whole way, near)
+Difficulty = tuple[float, float]
+FULL: Difficulty = (1.0, 1.0)
+NETWORKS = {"forwards": 2, "backwards": 2, "sideways": 3}  # one for every move, see ml/park.py
 CHUNK = 160  # drives that one process calculates together
 
 
@@ -56,10 +63,18 @@ def lots_for(generation: int, way: str, config: EvolveParkingConfig) -> list[int
 
 
 def _drive(
-    weights: np.ndarray, seeds: list[int], way: str, difficulty: float, hidden: int
+    weights: np.ndarray,
+    seeds: list[int],
+    whole_ways: list[bool],
+    way: str,
+    difficulty: Difficulty,
+    hidden: int,
 ) -> list[ParkingRun]:
     config = load_config(ParkingConfig, CONFIG_DIR / "parking.yaml")
-    lots = [generate_lot(seed, way, config, difficulty) for seed in seeds]
+    lots = [
+        generate_lot(seed, way, config, difficulty[0 if whole else 1], whole)
+        for seed, whole in zip(seeds, whole_ways, strict=True)
+    ]
     return park_all(weights, lots, hidden)
 
 
@@ -67,19 +82,55 @@ def drive_all(
     population: np.ndarray,
     seeds: list[int],
     way: str,
-    difficulty: float,
+    difficulty: Difficulty,
     hidden: int,
     pool: Executor,
+    whole: list[bool] | None = None,
 ) -> list[list[ParkingRun]]:
-    """Every car parks in every lot."""
+    """Every car parks in every lot. `whole` lots start at the beginning of the way."""
     weights = np.repeat(population, len(seeds), axis=0)
     every = seeds * len(population)
+    whole = (whole or [False] * len(seeds)) * len(population)
     jobs = [
-        pool.submit(_drive, weights[i : i + CHUNK], every[i : i + CHUNK], way, difficulty, hidden)
+        pool.submit(
+            _drive,
+            weights[i : i + CHUNK],
+            every[i : i + CHUNK],
+            whole[i : i + CHUNK],
+            way,
+            difficulty,
+            hidden,
+        )
         for i in range(0, len(every), CHUNK)
     ]
     runs = [run for job in jobs for run in job.result()]
     return [runs[i : i + len(seeds)] for i in range(0, len(runs), len(seeds))]
+
+
+def whole_ways(difficulty: Difficulty, config: EvolveParkingConfig) -> list[bool]:
+    """In which lots the car starts at the beginning of the way, however easy the lots are.
+
+    None at first: the cars learn to get into the space. Then every second one, to learn the drive
+    past the space. Without these lots, cars that park backwards never learned to drive past.
+    """
+    both = difficulty[1] >= config.near_until
+    return [both and i % 2 == 0 for i in range(config.lots_per_generation)]
+
+
+def harder(
+    difficulty: Difficulty, parked: list[bool], whole: list[bool], config: EvolveParkingConfig
+) -> Difficulty:
+    """Both groups of lots get harder on their own, when enough cars of the group have parked."""
+
+    def after(now: float, group: list[bool]) -> float:
+        if not group or sum(group) < config.harder_when_parked * len(group):
+            return now
+        return min(round(now + config.difficulty_step, 6), 1.0)
+
+    groups = [
+        [p for p, w in zip(parked, whole, strict=True) if w is kind] for kind in (True, False)
+    ]
+    return after(difficulty[0], groups[0]), after(difficulty[1], groups[1])
 
 
 class Evolution:
@@ -91,9 +142,9 @@ class Evolution:
     hand-tuned size of the random changes, unlike ml/evolve.py.
     """
 
-    def __init__(self, config: EvolveParkingConfig) -> None:
+    def __init__(self, config: EvolveParkingConfig, networks: int = 2) -> None:
         self._config = config
-        n = weight_count(config.hidden)
+        n = weight_count(config.hidden, networks)
         children = config.population - 1
         better = children // 2
         shares = math.log(better + 0.5) - np.log(np.arange(1, better + 1))
@@ -146,31 +197,56 @@ class Evolution:
             + self._many_rate * (self._shares @ moves**2)
         )
         self._step *= math.exp(c / self._damping * (length / self._normal_length - 1))
+        if self._config.max_std:
+            spread = self._step * math.sqrt(float(self._variance.mean()))
+            self._step *= min(1.0, self._config.max_std / spread)
+
+    def state(self) -> dict[str, np.ndarray | float]:
+        """Everything that changes from generation to generation."""
+        names = ("middle", "_step", "_variance", "_step_path", "_path")
+        return {name.lstrip("_"): getattr(self, name) for name in names}
+
+    def set_state(self, state: Mapping[str, np.ndarray]) -> None:
+        self.middle = state["middle"]
+        self._step = float(state["step"])
+        self._variance = state["variance"]
+        self._step_path = state["step_path"]
+        self._path = state["path"]
 
 
 def evolve(
     config: EvolveParkingConfig, way: str, run_dir: Path, workers: int | None = None
 ) -> list[dict[str, float]]:
-    (run_dir / "population").mkdir(parents=True)
+    """Continues where it stopped if `run_dir` already has generations."""
+    (run_dir / "population").mkdir(parents=True, exist_ok=True)
     limit = load_config(ParkingConfig, CONFIG_DIR / "parking.yaml").time_limit_s
     info = {
         "way": way,
         "evolve": asdict(config),
-        "weights": weight_count(config.hidden),
+        "weights": weight_count(config.hidden, NETWORKS[way]),
         "git_commit": git_commit(),
     }
     (run_dir / "config.json").write_text(json.dumps(info, indent=2) + "\n", encoding="utf-8")
-    evolution = Evolution(config)
-    difficulty = 0.0
+    evolution = Evolution(config, NETWORKS[way])
+    difficulty: Difficulty = (0.0, 0.0)
     stats: list[dict[str, float]] = []
-    best = []
+    best: list[np.ndarray] = []
+    if (run_dir / "state.npz").exists():
+        with (run_dir / "stats.csv").open(newline="", encoding="utf-8") as file:
+            stats = [{k: float(v) for k, v in row.items()} for row in csv.DictReader(file)]
+        best = list(np.load(run_dir / "best.npz")["weights"])
+        with np.load(run_dir / "state.npz") as state:
+            evolution.set_state(state)
+            difficulty = tuple(map(float, state["difficulty"]))
     with ProcessPoolExecutor(workers or os.cpu_count(), mp_context=get_context("spawn")) as pool:
-        for generation in range(config.generations):
+        for generation in range(len(stats), config.generations):
             start = time.perf_counter()
             population = evolution.population(generation)
             seeds = lots_for(generation, way, config)
-            runs = drive_all(population, seeds, way, difficulty, config.hidden, pool)
-            scores = np.array([np.mean([score(r, config, limit) for r in car]) for car in runs])
+            whole = whole_ways(difficulty, config)
+            runs = drive_all(population, seeds, way, difficulty, config.hidden, pool, whole)
+            every = scores_of([run for car in runs for run in car], config, limit)
+            scores = every.reshape(len(runs), -1).mean(axis=1)
             evolution.learn(population, scores, generation)
             winner = int(np.argmax(scores))
             best.append(population[winner])
@@ -178,7 +254,8 @@ def evolve(
             stats.append(
                 {
                     "generation": generation,
-                    "difficulty": difficulty,
+                    "difficulty": difficulty[0],
+                    "near_difficulty": difficulty[1],
                     "best": float(scores.max()),
                     "mean": float(scores.mean()),
                     "middle": float(scores[0]),
@@ -190,12 +267,13 @@ def evolve(
                     "seconds": time.perf_counter() - start,
                 }
             )
-            save(run_dir, stats, np.array(best), population)
             s = stats[-1]
-            if s["middle_parked"] >= config.harder_when_parked * len(seeds):
-                difficulty = min(round(difficulty + config.difficulty_step, 6), 1.0)
+            difficulty = harder(difficulty, [r.end == "parked" for r in runs[0]], whole, config)
+            save(run_dir, stats, np.array(best), population)
+            np.savez(run_dir / "state.npz", difficulty=difficulty, **evolution.state())
             print(
-                f"generation {generation:3d}  difficulty {s['difficulty']:.2f}  "
+                f"generation {generation:3d}  "
+                f"difficulty {s['difficulty']:.2f} {s['near_difficulty']:.2f}  "
                 f"best {s['best']:5.1f}  mean {s['mean']:5.1f}  "
                 f"best car parked {s['best_parked']}/{len(seeds)}  "
                 f"middle {s['middle']:5.1f} {s['middle_parked']}/{len(seeds)}  "
@@ -227,10 +305,19 @@ def main() -> None:
     parser.add_argument("--config", type=Path, default=CONFIG_DIR / "evolve_parking.yaml")
     parser.add_argument("--runs-dir", type=Path, default=Path("runs"))
     parser.add_argument("--workers", type=int, help="processes, default: one per core")
+    parser.add_argument("--resume", type=Path, metavar="RUN", help="continue this run")
     args = parser.parse_args()
     config = load_config(EvolveParkingConfig, args.config)
+    if args.resume:
+        info = json.loads((args.resume / "config.json").read_text(encoding="utf-8"))
+        old = EvolveParkingConfig(**info["evolve"])
+        if replace(config, generations=old.generations) != old or info["way"] != args.way:
+            raise SystemExit("only `generations` may differ from the run that is continued")
+        evolve(config, args.way, args.resume, args.workers)
+        return
     run_dir = args.runs_dir / time.strftime(f"park-{args.way}-%Y%m%d-%H%M%S")
-    print(f"{run_dir}: {config.population} cars with {weight_count(config.hidden)} weights each")
+    weights = weight_count(config.hidden, NETWORKS[args.way])
+    print(f"{run_dir}: {config.population} cars with {weights} weights each")
     evolve(config, args.way, run_dir, args.workers)
 
 

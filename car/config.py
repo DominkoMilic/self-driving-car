@@ -190,6 +190,10 @@ class EvolveParkingConfig:
     parked: float
     quick: float
     hit_punishment: float
+    near_until: float = 0.0
+    max_std: float = 0.0  # 0: no limit, as in runs from before this setting
+    closer_from_m: float = 0.0
+    curve_m: float = 0.0  # runs from before this setting used the straight distance
 
 
 def load_config[T](config_type: type[T], path: Path) -> T:
