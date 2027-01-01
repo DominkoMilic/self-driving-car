@@ -264,7 +264,9 @@ def evolve(
     difficulty: Difficulty = (start_difficulty, start_difficulty)
     if start_from:
         last = sorted((start_from / "population").glob("*.npy"))[-1]
-        evolution.middle = np.load(last)[0].astype(float)  # car 0 is the middle
+        middle = np.load(last)[0].astype(float)  # car 0 is the middle
+        # Cars from before every move had its own network begin with copies of their only one
+        evolution.middle = np.resize(middle, evolution.middle.shape)
     stats: list[dict[str, float]] = []
     best: list[np.ndarray] = []
     if (run_dir / "state.npz").exists():

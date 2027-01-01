@@ -343,3 +343,15 @@ def test_cars_with_the_guard_touch_nothing_whatever_they_do() -> None:
     guarded = park_all(weights, some, CONFIG.hidden, errors=wrong, guard=guard)
     assert sum(run.end == "hit" for run in free) > 10
     assert sum(run.end == "hit" for run in guarded) == 0
+
+
+def test_an_evolution_can_start_from_another_one(tmp_path: Path) -> None:
+    (tmp_path / "old" / "population").mkdir(parents=True)
+    one = np.random.default_rng(0).normal(size=one_network(4)).astype(np.float32)
+    np.save(tmp_path / "old" / "population" / "000.npy", one[None])
+    tiny = dataclasses.replace(
+        CONFIG, population=4, generations=1, lots_per_generation=2, hidden=4, near_until=0.0
+    )
+    evolve(tiny, "forwards", tmp_path / "new", 1, start_from=tmp_path / "old", start_difficulty=0.5)
+    first = np.load(tmp_path / "new" / "population" / "000.npy")[0]
+    np.testing.assert_allclose(first, np.tile(one, 2))
