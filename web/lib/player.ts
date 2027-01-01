@@ -86,6 +86,7 @@ const SETUP_NAMES: Record<Setup["id"], string> = {
   front: "One front sensor",
   none: "No safety layer",
   slow: "Slow approach",
+  back: "Driving backwards",
 };
 
 export function entryName(replay: Replay, source: Source, gen: number): string {
@@ -112,7 +113,7 @@ export function colourOf(gen: number, count: number): string {
 /** Every 10th generation or every 5th training round, and the last one, or three sensor setups. */
 export function someGenerations(replay: Replay, source: Source): number[] {
   const count = entriesOf(replay, source).length;
-  // The slow approach starts at another place, so it is not compared with the others at first
+  // The slow approach and driving backwards take another way, so they are not compared with the others at first
   if (source === "obstacles") return [0, 1, 2];
   const every = { evolution: 10, training: 5 }[source];
   return [...Array(count).keys()].filter((g) => g % every === 0 || g === count - 1);

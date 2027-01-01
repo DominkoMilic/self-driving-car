@@ -3,6 +3,7 @@
 Usage: uv run python -m tools.play [--seed 0]
 
 Arrow keys: left/right steer, up speeds up, down slows down (speed is held when released)
+B: drive backwards, until down or up is pressed
 Space: stop    R: back to the start    N: next track    C: start/stop recording    Esc: quit
 """
 
@@ -35,7 +36,9 @@ WINDOW_SIZE = (CAMERA_VIEW_WIDTH + VIEW_HEIGHT, VIEW_HEIGHT + STATUS_HEIGHT)
 WHITE, GREY, RED = (235, 235, 235), (150, 150, 150), (255, 70, 60)
 
 
-def next_command(cmd: Command, held: set[int], dt: float, max_speed: float) -> Command:
+def next_command(
+    cmd: Command, held: set[int], dt: float, max_speed: float, max_reverse: float = 0.0
+) -> Command:
     """Move the command towards what the held keys ask for."""
     direction = (pygame.K_LEFT in held) - (pygame.K_RIGHT in held)  # positive = left
     turning_back = direction * cmd.steering <= 0  # released, or reversing direction
@@ -46,8 +49,10 @@ def next_command(cmd: Command, held: set[int], dt: float, max_speed: float) -> C
     if pygame.K_UP in held:
         speed += SPEED_UP_RATE * dt
     if pygame.K_DOWN in held:
-        speed -= SLOW_DOWN_RATE * dt
-    return Command(steering=cmd.steering + change, speed=min(max(speed, 0.0), max_speed))
+        speed = max(speed - SLOW_DOWN_RATE * dt, 0.0)
+    if pygame.K_b in held:
+        speed = max(speed - SLOW_DOWN_RATE * dt, -max_reverse)
+    return Command(steering=cmd.steering + change, speed=min(speed, max_speed))
 
 
 class Game:
@@ -68,7 +73,9 @@ class Game:
 
         self.running = True
         self.recorder: RunRecorder | None = None
-        self._message = "Arrows drive   Space stop   R reset   N new track   C record   Esc quit"
+        self._message = (
+            "Arrows drive   B backwards   Space stop   R reset   N new track   C record   Esc quit"
+        )
         self._held: set[int] = set()
         self.load_track(seed)
 
@@ -113,7 +120,11 @@ class Game:
         """One control step: look, decide, record, act, draw."""
         frame = self.world.read()
         self.command = next_command(
-            self.command, self._held, self.period_s, self._car.max_speed_mps
+            self.command,
+            self._held,
+            self.period_s,
+            self._car.max_speed_mps,
+            self._car.max_reverse_mps,
         )
         if pygame.K_SPACE in self._held:
             self.command = Command(steering=self.command.steering, speed=0.0)

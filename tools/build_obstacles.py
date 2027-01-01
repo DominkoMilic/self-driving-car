@@ -5,7 +5,8 @@ Usage: uv run python -m tools.build_obstacles runs/m8-small/best.onnx
 On every showcase track, obstacles stand beside the road, where the car must drive past, and one
 stands on the road, where it must stop. The same network drives with the ring of sensors, with
 one front sensor, and without the safety layer. A slow approach to the obstacle on the road shows
-all levels of the parking aid. Everything is placed by fixed random seeds, and whatever happens is
+all levels of the parking aid. In the last setup the automatic driver drives backwards, with the
+ring. Everything is placed by fixed random seeds, and whatever happens is
 recorded. The parking aid is recorded in every setup, but never used for driving.
 """
 
@@ -30,14 +31,21 @@ from car.drive import control_step, safe_control_step
 from car.interfaces import Command
 from car.policy import load_network_policy
 from car.surround import free_space_m, ring_zones, slice_rad
-from ml.evaluate import make_safety, make_sensor, make_world, nominal_conditions
+from ml.evaluate import (
+    expert_policy,
+    make_safety,
+    make_sensor,
+    make_world,
+    nominal_conditions,
+)
+from sim.expert import ReverseDriver
 from sim.obstacles import Obstacle, RaySensor, RingSensor, gap_m
 from sim.track import Track
 from sim.world import World
 from tools.build_replay import HEADING_STEP_RAD, OUTPUT, SHOWCASE, STEERING_STEPS, Steps
 from tools.obstacle_test import STANDING_MPS, obstacle_beside
 
-SETUPS = ("ring", "front", "none", "slow")
+SETUPS = ("ring", "front", "none", "slow", "back")
 SLOW_START_M = 1.2  # the slow approach starts this far before the obstacle on the road
 SLOW_MPS = 0.1
 SLOW_STOP_M = 0.04  # and ends at this free space
@@ -90,7 +98,12 @@ def record(job: tuple[str, int, int], weights: str) -> dict[str, Any]:
     else:
         world.reset(direction=direction)
     nominal = nominal_conditions()
-    policy = load_network_policy(Path(weights), nominal.camera, nominal.car, torch.device("cpu"))
+    if setup == "back":
+        policy = expert_policy(world, ReverseDriver(world.track, nominal.car, direction))
+    else:
+        policy = load_network_policy(
+            Path(weights), nominal.camera, nominal.car, torch.device("cpu")
+        )
     sensor, safety = make_sensor(world, front_only=setup == "front"), make_safety(world)
     ring_config = load_config(DistanceRingConfig, CONFIG_DIR / "distance_ring.yaml")
     ring = RingSensor(ring_config, world.obstacles, lambda: world.state)
@@ -105,7 +118,7 @@ def record(job: tuple[str, int, int], weights: str) -> dict[str, Any]:
         s = world.state
         seen = ring.read()
         spaces.append([0.0 if m is None else m for m in free_space_m(seen, ring_config)])
-        if setup in ("ring", "slow"):
+        if setup in ("ring", "slow", "back"):
             readings.append(seen)
         elif isinstance(sensor, RaySensor):
             readings.append([sensor.read()])
@@ -129,7 +142,7 @@ def record(job: tuple[str, int, int], weights: str) -> dict[str, Any]:
             continue
         if world.off_track:
             end = "off track"
-        elif (safety.stopped or slow.stopped) and world.state.speed_mps < STANDING_MPS:
+        elif (safety.stopped or slow.stopped) and abs(world.state.speed_mps) < STANDING_MPS:
             on_road = gap_m(world.obstacles[0], world.state)
             end = "stopped" if on_road < NEEDLESS_M else "needless stop"
         elif world.laps.laps >= 1:
@@ -139,7 +152,7 @@ def record(job: tuple[str, int, int], weights: str) -> dict[str, Any]:
         "seed": seed,
         "direction": direction,
         "end": end,
-        "distance_m": world.laps.distance_m,
+        "distance_m": world.laps.distance_m * (-1 if setup == "back" else 1),
         "track_length_m": world.track.length_m,
         "gap_m": max(min(gap_m(o, world.state) for o in world.obstacles), 0.0),
         "reason": safety.stop_reason,
@@ -152,7 +165,7 @@ def record(job: tuple[str, int, int], weights: str) -> dict[str, Any]:
 
 def zones_of(setup: str) -> dict[str, Any]:
     """Where the sensors look from: forward, left and direction, and the width of each slice."""
-    if setup in ("ring", "slow"):
+    if setup in ("ring", "slow", "back"):
         config = load_config(DistanceRingConfig, CONFIG_DIR / "distance_ring.yaml")
         zones = [[z.forward_m, z.left_m, z.angle_rad] for z in ring_zones(config)]
         return {"zones": np.round(zones, 4).tolist(), "slice": round(slice_rad(config), 4)}

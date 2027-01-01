@@ -88,7 +88,7 @@ class PathSensor:
         self._car = car
         self._zones = ring_zones(config)
 
-    def read(self, steering: float) -> float | None:
+    def read(self, steering: float, backwards: bool = False) -> float | None:
         """Metres until the car would touch something. None if any zone gives no valid value."""
         readings = self._ring.read()
         if len(readings) != len(self._zones) or not all(map(is_valid, readings)):
@@ -97,7 +97,7 @@ class PathSensor:
         wheel_rad = min(max(steering, -1.0), 1.0) * self._car.max_steer_rad
         free = c.max_range_m
         for x, y in possible_places(readings, self._zones, c):
-            distance = free_path_m(x, y, wheel_rad, self._car.wheelbase_m, c)
+            distance = free_path_m(x, y, wheel_rad, self._car.wheelbase_m, c, backwards)
             if distance is not None:
                 free = min(free, distance)
         return free
@@ -123,27 +123,54 @@ def possible_places(
 
 
 def free_path_m(
-    x: float, y: float, wheel_rad: float, wheelbase_m: float, config: DistanceRingConfig
+    x: float,
+    y: float,
+    wheel_rad: float,
+    wheelbase_m: float,
+    config: DistanceRingConfig,
+    backwards: bool = False,
 ) -> float | None:
     """How far the car can drive on its curve before its body reaches a point.
 
     None means it never does. With turned wheels every part of the car moves on a circle around
-    one point beside the rear axle, so the front sweeps over more road than the rear.
+    one point beside the rear axle. So the front swings out sideways, also when driving backwards.
     """
     front = config.center_forward_m + config.half_length_m
-    side = config.half_width_m + config.clearance_m
+    rear = config.center_forward_m - config.half_length_m
+    side = config.half_width_m
+    if rear <= x <= front and abs(y) <= side:
+        return 0.0
+    if not (rear <= x <= front and abs(y) <= side + config.clearance_m):
+        side += config.clearance_m  # anything already closer than this must not be touched
     if abs(wheel_rad) < STRAIGHT_RAD:
-        return max(x - front, 0.0) if abs(y) < side and x > 0 else None
+        if abs(y) >= side:
+            return None
+        distance = rear - x if backwards else x - front
+        return distance if distance >= 0.0 else None
 
-    radius = wheelbase_m / math.tan(abs(wheel_rad))
-    outward = radius - math.copysign(y, y * wheel_rad)  # from the turning point, away from it
-    reach = math.hypot(x, outward)
-    if not radius - side < reach < math.hypot(front, radius + side):
-        return None
-    # Angle from the rear axle to the point, and to the part of the body that will touch it
-    point = math.atan2(x, outward)
-    body = min(math.asin(min(front / reach, 1.0)), math.acos(min((radius - side) / reach, 1.0)))
-    if x <= 0 or point < body:
-        inside = 0 < x < front and abs(y) < config.half_width_m
-        return 0.0 if inside else None  # touching, or beside the car and left behind
-    return (point - body) * radius
+    # Seen from the car, the point moves on a circle around the turning point
+    turning_y = wheelbase_m / math.tan(wheel_rad)
+    reach = math.hypot(x, y - turning_y)
+    start = math.atan2(y - turning_y, x)
+    way = math.copysign(1.0, wheel_rad) * (-1.0 if backwards else 1.0)
+    turns = [
+        (start - math.atan2(edge_y - turning_y, edge_x)) * way % (2 * math.pi)
+        for edge_x, edge_y in crossings(reach, turning_y, rear, front, side)
+    ]
+    return min(turns) * abs(turning_y) if turns else None
+
+
+def crossings(
+    reach: float, turning_y: float, rear: float, front: float, side: float
+) -> list[tuple[float, float]]:
+    """Where a circle around the turning point crosses the outline of the car."""
+    places = []
+    for x in (rear, front):
+        if reach >= abs(x):
+            across = math.sqrt(reach**2 - x**2)
+            places += [(x, y) for y in (turning_y - across, turning_y + across) if abs(y) <= side]
+    for y in (-side, side):
+        if reach >= abs(y - turning_y):
+            along = math.sqrt(reach**2 - (y - turning_y) ** 2)
+            places += [(x, y) for x in (-along, along) if rear <= x <= front]
+    return places

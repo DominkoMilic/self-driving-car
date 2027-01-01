@@ -25,7 +25,7 @@ uv run pytest
 uv run python -m tools.play
 ```
 
-Arrow keys drive, `Space` stops, `R` resets, `N` loads the next track, `C` starts and stops
+Arrow keys drive, `B` drives backwards, `Space` stops, `R` resets, `N` loads the next track, `C` starts and stops
 recording, `Esc` quits. Recordings are saved in `data/manual/`.
 
 ## Generate training data

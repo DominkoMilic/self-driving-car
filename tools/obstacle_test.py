@@ -4,6 +4,7 @@ Usage: uv run python -m tools.obstacle_test runs/m8-small/best.pt --randomize
        add --place anywhere for random places, bends included, instead of straights
        add --place beside to put the obstacle next to the road, where the car must not stop
        add --front-sensor to use one front sensor instead of the ring
+       add --backwards to drive backwards towards it, steered by the automatic driver
        add --no-safety to see what happens without the safety layer
 
 The policy drives 50 validation tracks, one obstacle each, in alternating directions. The
@@ -28,11 +29,13 @@ from car.policy import load_network_policy
 from ml.evaluate import (
     MAX_VALIDATION_TRACKS,
     VALIDATION_SEEDS,
+    expert_policy,
     make_safety,
     make_sensor,
     make_world,
     nominal_conditions,
 )
+from sim.expert import ReverseDriver
 from sim.obstacles import Obstacle, gap_m
 from sim.track import Track
 
@@ -51,7 +54,7 @@ class Stop:
     seed: int
     direction: int
     end: str  # "stopped", "passed", "hit", "off track" or "time limit"
-    gap_m: float  # free space in front of the car at the end
+    gap_m: float  # free space between the car and the obstacle at the end
     top_speed_mps: float
     bend_deg: float  # how much the road turns in the last metre before the obstacle
     reason: str | None
@@ -77,16 +80,28 @@ def obstacle_beside(track: Track, progress_m: float, side: int) -> Obstacle:
 
 
 def run(
-    index: int, weights: str, randomized: bool, where: str, safe: bool, front_only: bool
+    index: int,
+    weights: str | None,
+    randomized: bool,
+    where: str,
+    safe: bool,
+    front_only: bool,
 ) -> Stop:
     torch.set_num_threads(1)
     seed, direction = VALIDATION_SEEDS.start + index, 1 if index % 2 == 0 else -1
     world = make_world(seed, direction, randomized, network_rows_only=True)
     nominal = nominal_conditions()
-    policy = load_network_policy(Path(weights), nominal.camera, nominal.car, torch.device("cpu"))
+    if weights is None:  # backwards, where the camera does not help
+        policy = expert_policy(world, ReverseDriver(world.track, nominal.car, direction))
+        way = -direction
+    else:
+        policy = load_network_policy(
+            Path(weights), nominal.camera, nominal.car, torch.device("cpu")
+        )
+        way = direction
 
     if where == "straight":
-        place = straightest_place(world.track, direction)
+        place = straightest_place(world.track, way)
     else:
         place = np.random.default_rng(seed).uniform(0.0, world.track.length_m)
     if where == "beside":  # on the inside of the track for half of the runs
@@ -94,7 +109,7 @@ def run(
     else:
         obstacle = Obstacle(*world.track.pose_at(place)[:2])
     world.obstacles.append(obstacle)
-    world.reset(progress_m=place - direction * APPROACH_M, direction=direction)
+    world.reset(progress_m=place - way * APPROACH_M, direction=direction)
 
     sensor, safety = make_sensor(world, front_only=front_only), make_safety(world)
     period_s = world.control_period_s
@@ -108,15 +123,15 @@ def run(
         # Look for contact often, because the car moves up to 6 cm per control step.
         for _ in range(5):
             world.advance(period_s / 5)
-            top_speed = max(top_speed, world.state.speed_mps)
+            top_speed = max(top_speed, abs(world.state.speed_mps))
             if gap_m(obstacle, world.state) <= 0.0:
                 end = "hit"
                 break
         if end != "hit" and world.off_track:
             end = "off track"
-        elif end != "hit" and world.laps.distance_m > APPROACH_M + PASSED_M:
+        elif end != "hit" and abs(world.laps.distance_m) > APPROACH_M + PASSED_M:
             end = "passed"
-        elif safety.stopped and world.state.speed_mps < STANDING_MPS and end != "hit":
+        elif safety.stopped and abs(world.state.speed_mps) < STANDING_MPS and end != "hit":
             end = "stopped"
     return Stop(
         seed,
@@ -124,7 +139,7 @@ def run(
         end,
         round(gap_m(obstacle, world.state), 3),
         round(top_speed, 2),
-        round(math.degrees(bend_rad(world.track, place, direction)), 1),
+        round(math.degrees(bend_rad(world.track, place, way)), 1),
         safety.stop_reason,
     )
 
@@ -133,7 +148,8 @@ def main() -> None:
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
-    parser.add_argument("weights")
+    parser.add_argument("weights", nargs="?")
+    parser.add_argument("--backwards", action="store_true", help="drive backwards, no network")
     parser.add_argument("--randomize", action="store_true", help="other conditions in every run")
     parser.add_argument("--place", choices=PLACES, default="straight", help="where obstacles are")
     parser.add_argument("--front-sensor", action="store_true", help="one sensor, not the ring")
@@ -141,6 +157,8 @@ def main() -> None:
     parser.add_argument("--skip-tracks", type=int, default=0, help="use later validation tracks")
     parser.add_argument("--output", type=Path, help="save the results as JSON")
     args = parser.parse_args()
+    if args.backwards == (args.weights is not None):
+        parser.error("give either a network or --backwards")
     if not 0 <= args.skip_tracks <= MAX_VALIDATION_TRACKS - COUNT:
         parser.error(f"--skip-tracks must be from 0 to {MAX_VALIDATION_TRACKS - COUNT}")
 

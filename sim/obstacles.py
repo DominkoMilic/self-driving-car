@@ -60,8 +60,10 @@ class RaySensor:
         self._car_state = car_state
         self._angles = np.linspace(-config.beam_rad / 2, config.beam_rad / 2, config.rays)
 
-    def read(self, steering: float = 0.0) -> float:
+    def read(self, steering: float = 0.0, backwards: bool = False) -> float | None:
         """Distance from the sensor in metres. The maximum range means nothing was seen."""
+        if backwards:
+            return None  # it cannot see behind the car
         c = self._config
         place = (c.forward_offset_m, 0.0)
         return nearest_hit_m(self._obstacles, self._car_state(), place, self._angles, c.max_range_m)

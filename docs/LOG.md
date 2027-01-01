@@ -647,7 +647,7 @@ without errors.
 | The same with random widths from 2 to 16 cm | -5 to +1 cm | 999 of 1,000. One was not seen at all |
 | Stops, on straights / at random places | 50 of 50 | 50 of 50 / 50 of 50, and the same on 50 other tracks |
 | Drives past obstacles beside the road | 50 of 50 | 50 of 50, and the same on 50 other tracks |
-| Levels are easy to understand | owner check | open |
+| Levels are easy to understand | owner check | yes |
 
 **Known problem**
 - There is a small blind spot at the four corners of the body. An object 2 cm wide can be missed there
@@ -656,3 +656,34 @@ without errors.
   that see 90 degrees, had no miss in the same 1,000 places.
 - The sensors have no noise. A real one is not accurate to 1 cm, and many cannot measure below a few
   centimetres, so level 5 may have to start earlier on the real car.
+
+## M9B Driving backwards (2027-01-01)
+
+**Changed**
+- A negative speed means backwards, at most 0.5 m/s (assumed). The automatic driver `ReverseDriver`
+  follows the road backwards. In `tools.play`, `B` drives backwards.
+- The free path is now calculated from the whole outline of the car. Before, only the front and the
+  sides beside it counted. Backwards this matters most, because the front swings out sideways.
+- The car must have been told to stand still for 1 s before it changes direction. Until then the
+  safety layer watches the side that it may still be rolling to.
+- Objects already within the 3 cm side clearance were ignored before, even if the car then turned into
+  them. Now they count if the body itself would touch them.
+- One front sensor cannot see behind, so the safety layer does not let such a car drive backwards.
+
+**Results** (conditions change in every run)
+
+| Check | Target | Result |
+|---|---|---|
+| Turning circle backwards, at 0.3 and 0.5 m/s | within 2% | passed for 6 steering values |
+| Every safety rule also tested backwards | all | passed |
+| Stops before an obstacle behind, random places | 50 of 50 | 50 of 50, and 50 of 50 on other tracks |
+| The same on straights | - | 50 of 50 |
+| Drives past obstacles beside the road, backwards | - | 50 of 50, and 50 of 50 on other tracks |
+| The same obstacles without the safety layer | - | 0 of 50, all hit |
+| Forwards again: straights, random places, beside the road | 50 of 50 | 50, 50 and 50 of 50 |
+
+Backwards the car stops 10 to 20 cm before the obstacle. For parking this is too careful: with the
+15 cm margin the car could not get close to a parked car. M9C needs a smaller margin at low speed.
+
+**Changed tests:** two tests said that a negative speed becomes 0. They now expect the new limit,
+because M9B changes that rule on purpose.

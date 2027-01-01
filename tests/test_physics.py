@@ -27,7 +27,7 @@ def fitted_radius(states: list[CarState]) -> float:
 
 
 @pytest.mark.parametrize("steering", [-1.0, -0.5, -0.2, 0.2, 0.5, 1.0])
-@pytest.mark.parametrize("speed", [0.3, 1.2])
+@pytest.mark.parametrize("speed", [0.3, 1.2, -0.3, -0.5])
 def test_constant_steering_drives_a_circle(steering: float, speed: float) -> None:
     states = simulate([Command(steering, speed)] * 3000)[300:]  # skip the initial lag
     expected = CONFIG.wheelbase_m / math.tan(abs(steering) * CONFIG.max_steer_rad)
@@ -39,6 +39,12 @@ def test_positive_steering_turns_left() -> None:
     right = simulate([Command(-0.5, 1.0)] * 50)[-1]
     assert left.heading_rad > 0 and left.y_m > 0
     assert right.heading_rad < 0 and right.y_m < 0
+
+
+def test_backwards_with_the_wheels_left_the_rear_goes_left() -> None:
+    end = simulate([Command(0.5, -0.5)] * 50)[-1]
+    assert end.x_m < 0 and end.y_m > 0
+    assert end.heading_rad < 0  # so the front turns to the right
 
 
 def test_zero_steering_drives_straight_along_the_heading() -> None:
@@ -59,7 +65,7 @@ def test_lag_reaches_63_percent_after_one_time_constant() -> None:
 
 def test_commands_are_clamped_to_the_limits_of_the_car() -> None:
     assert simulate([Command(5.0, 9.0)] * 50) == simulate([Command(1.0, 1.2)] * 50)
-    assert simulate([Command(0.0, -1.0)] * 50)[-1].speed_mps == 0.0
+    assert simulate([Command(1.0, -9.0)] * 50) == simulate([Command(1.0, -0.5)] * 50)
 
 
 @pytest.mark.parametrize("bad", [math.nan, math.inf])

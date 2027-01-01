@@ -120,7 +120,7 @@ export function Player({ replay }: { replay: Replay }) {
           </div>
           <p className="mt-2.5 max-w-[75ch]">
             {source === "obstacles"
-              ? "The finished network drives one lap. Obstacles beside the road must be passed, and one stands on the road, where the car must stop. The network only steers. Stopping is the job of the safety layer, which uses the distance sensors."
+              ? "The finished network drives one lap. Obstacles beside the road must be passed, and one stands on the road, where the car must stop. The network only steers. Stopping is the job of the safety layer, which uses the distance sensors. Backwards, the automatic driver steers, because the camera only looks ahead."
               : source === "evolution"
               ? `${replay.meta.stats.length} generations of ${replay.meta.generations[0].cars.length} cars. Generation 0 has random networks, so nearly all of its cars leave the road and only a few get lucky. The best cars of each generation breed the next one. They only see through their camera.`
               : "One network learns by copying the automatic driver from 20,000 camera images. After every round of training it drives by itself, using only its camera."}

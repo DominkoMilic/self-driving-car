@@ -4,6 +4,7 @@ max_steer_deg: 25.0
 steer_lag_s: 0.08       # first-order time constant
 speed_lag_s: 0.25       # first-order time constant
 max_speed_mps: 1.2
+max_reverse_mps: 0.5    # slower, because nobody drives backwards fast
 command_delay_s: 0.0    # nominal delay before a command takes effect
 physics_step_s: 0.01
 control_rate_hz: 20.0

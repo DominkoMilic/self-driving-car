@@ -25,6 +25,7 @@ class CarConfig:
     steer_lag_s: float
     speed_lag_s: float
     max_speed_mps: float
+    max_reverse_mps: float
     command_delay_s: float
     physics_step_s: float
     control_rate_hz: float
@@ -111,6 +112,7 @@ class DistanceRingConfig:
 @dataclass(frozen=True)
 class SafetyConfig:
     max_speed_mps: float
+    max_reverse_mps: float
     max_steering_rate_per_s: float
     margin_m: float
     delay_s: float

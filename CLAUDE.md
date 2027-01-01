@@ -2,7 +2,7 @@
 
 The full brief is `PLAN.md`. Read it before writing code. Its section 2 rules always apply.
 
-**Current milestone:** M9A (surround sensing), then M9B (backwards) and M9C (parking).
+**Current milestone:** M9C (evolving to park). M9A (surround sensing) and M9B (backwards) are done.
 Still open from M6: training on `mps`, on the owner's Mac.
 
 ## Commands
@@ -49,7 +49,7 @@ Run scripts as modules from the repository root, e.g. `uv run python -m tools.pl
 - Degrees only in `configs/*.yaml`, in keys ending in `_deg`. `car/config.py` converts them.
 - World frame: x right, y up, heading counter-clockwise from +x.
 - Car frame: x forward, y left, origin at the centre of the rear axle.
-- `steering` is in [-1, 1] and **positive means left**. `speed` is in m/s, never negative.
+- `steering` is in [-1, 1] and **positive means left**. `speed` is in m/s, negative means backwards.
 - Images are RGB `uint8`, height x width x 3.
 - On a real car, always drive with `safe_control_step`, never `control_step`.
 - `car/` never imports from `sim/` (checked by a test).
