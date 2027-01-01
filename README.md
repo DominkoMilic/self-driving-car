@@ -5,7 +5,8 @@ The software is built and tested in its own simulator before any hardware is bou
 
 **Status:** in the simulator, a neural network drives by camera alone. With other
 colours, light, camera position and delay in every run, it finished 2 laps on 19 of 20 tracks that
-it had not seen before, in both directions.
+it had not seen before, in both directions. It runs from an ONNX file, and a safety layer stops the
+car before obstacles on straights.
 See [PLAN.md](PLAN.md) for the plan and [docs/LOG.md](docs/LOG.md) for progress.
 
 ## Setup
@@ -61,6 +62,18 @@ The network drives 20 unseen tracks. `--randomize` gives every run other conditi
 `--randomize` also works for `tools.generate`. Train on that data to get a network that copes with
 other floors, light, camera positions and delays. The exact commands for the finished network, and
 what each step contributed, are in the M8 section of [docs/LOG.md](docs/LOG.md).
+
+## Export and safety
+
+```bash
+uv run python -m ml.export runs/train-<time>/best.pt
+uv run python -m ml.evaluate runs/train-<time>/best.onnx --safety
+uv run python -m tools.obstacle_test runs/train-<time>/best.onnx
+```
+
+The first command writes `best.onnx` and checks that it steers the same. The last one puts an
+obstacle on 50 tracks and checks that the car stops before it. In tight bends the single forward
+sensor can see an obstacle too late: with obstacles at random places the car stopped for 45 of 50.
 
 ## Evolution
 
