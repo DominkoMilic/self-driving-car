@@ -20,6 +20,8 @@ WAYS = ("forwards", "backwards", "sideways")
 
 CAR_MIDDLE_M = (CAR_FRONT_M + CAR_REAR_M) / 2  # of the body, ahead of the rear axle
 CAR_HALF_LENGTH_M = (CAR_FRONT_M - CAR_REAR_M) / 2
+CURVE_M = 0.4  # radius of the curve into a space, a little more than the tightest (0.36 m)
+IN_FRONT_M = 0.25  # the easiest start is this far from the goal
 SEEN_M = 0.6  # the sensors of `ParkingBatch` report nothing farther away than this
 
 
@@ -49,7 +51,11 @@ class Lot:
 
 
 def generate_lot(seed: int, way: str, config: ParkingConfig, difficulty: float = 1.0) -> Lot:
-    """A random lot. Parking forwards and backwards uses right angles and slanted spaces."""
+    """A random lot. Parking forwards and backwards uses right angles and slanted spaces.
+
+    In an easier lot the car also starts nearer: somewhere on a good way into its space. So
+    evolution learns the end of the way first, and then more and more of it.
+    """
     if way not in WAYS:
         raise ValueError(f"way must be one of {WAYS}, not {way!r}")
     rng = np.random.default_rng([seed, WAYS.index(way)])
@@ -102,12 +108,42 @@ def generate_lot(seed: int, way: str, config: ParkingConfig, difficulty: float =
         wanted.y_m - CAR_MIDDLE_M * math.sin(heading),
         heading,
     )
-    start = (
-        -pick(config.start_before_m),
-        around(config.start_aside_m),
-        around(config.start_turn_rad),
-    )
+    before = pick(config.start_before_m)
+    aside, turn = around(config.start_aside_m), around(config.start_turn_rad)
+    if way == "sideways":
+        start = (-before, aside, turn)
+    else:
+        share = difficulty ** rng.uniform(0, 2)
+        x, y, heading = _on_the_way_in(goal, way, before, share)
+        start = (x, y + share * aside, heading + share * turn)
     return Lot(seed, kind, way, lane, spaces, wanted, parked, start, goal, side)
+
+
+def _on_the_way_in(
+    goal: tuple[float, float, float], way: str, before: float, share: float
+) -> tuple[float, float, float]:
+    """A place on a good way into the space: along the lane, one curve, and straight in.
+
+    `share` 1 is the start of this way in the lane, `before` metres before the space. 0 is right
+    in front of the space. The way is calculated from its end: how would the car come out again?
+    """
+    x, y, heading = goal
+    heading = math.remainder(heading, 2 * math.pi)
+    out = 1 if way == "backwards" else -1
+    radius = -math.copysign(CURVE_M, heading) * out  # positive when the curve is a left turn
+    straight = -(y - radius * (1 - math.cos(heading))) / (out * math.sin(heading))
+    curve = CURVE_M * abs(heading)
+    lane_x = x + out * straight * math.cos(heading) - radius * math.sin(heading)
+    total = straight + curve + abs(lane_x + before)
+    driven = IN_FRONT_M + share * (total - IN_FRONT_M)
+
+    first = min(driven, straight)
+    x, y = x + out * first * math.cos(heading), y + out * first * math.sin(heading)
+    after = heading + out * min(max(driven - straight, 0.0), curve) / radius
+    x += radius * (math.sin(after) - math.sin(heading))
+    y -= radius * (math.cos(after) - math.cos(heading))
+    rest = max(driven - straight - curve, 0.0)
+    return x + math.copysign(rest, -before - lane_x), y, after
 
 
 class ParkingBatch:
@@ -214,31 +250,38 @@ class ParkingBatch:
             apart |= np.abs(-dx * s + dy * c) > reach_width
         return ~apart.all(axis=1)
 
-    def readings(self) -> np.ndarray:
-        """Distance that every zone of every car measures, at most SEEN_M."""
-        cos, sin = np.cos(self.heading), np.sin(self.heading)
-        dx = self._corners[..., 0] - self.x[:, None, None]
-        dy = self._corners[..., 1] - self.y[:, None, None]
+    def readings(self, wanted: np.ndarray | slice = slice(None)) -> np.ndarray:
+        """Distance that every zone of every wanted car measures, at most SEEN_M."""
+        heading = self.heading[wanted]
+        cos, sin = np.cos(heading), np.sin(heading)
+        dx = self._corners[wanted, ..., 0] - self.x[wanted, None, None]
+        dy = self._corners[wanted, ..., 1] - self.y[wanted, None, None]
         forward = dx * cos[:, None, None] + dy * sin[:, None, None]
         left = -dx * sin[:, None, None] + dy * cos[:, None, None]
         corners = np.stack([forward, left], axis=-1).astype(np.float32)
-        # Only cars that some sensor can reach are calculated
-        middle = corners.mean(axis=2) - np.array([CAR_MIDDLE_M, 0.0], np.float32)
-        size = math.hypot(CAR_HALF_LENGTH_M, CAR_HALF_WIDTH_M)
-        far = np.hypot(middle[..., 0], middle[..., 1]) - size - CAR_HALF_LENGTH_M > SEEN_M
-        most = int((~far).sum(axis=1).max())
-        if most == 0:
-            return np.full((len(self.x), len(self._zone_places)), SEEN_M, np.float32)
-        nearest = np.argsort(far, axis=1, kind="stable")[:, :most]
-        corners = np.take_along_axis(corners, nearest[..., None, None], axis=1)
-        return self._nearest_in_slices(corners)
-
-    def _nearest_in_slices(self, corners: np.ndarray) -> np.ndarray:
-        """For every slice, the nearest point of all sides of the parked cars inside it."""
-        ends = np.roll(corners, -1, axis=2).reshape(len(corners), 1, -1, 2)
-        starts = corners.reshape(len(corners), 1, -1, 2)
-        ax, ay = np.moveaxis(starts - self._zone_places[None, :, None, :], -1, 0)
+        starts = corners.reshape(len(heading), -1, 2)
+        ends = np.roll(corners, -1, axis=2).reshape(len(heading), -1, 2)
+        # Only sides that some sensor can reach, and that face the car, are calculated
         sides = ends - starts
+        length = np.hypot(sides[..., 0], sides[..., 1])
+        to_car = np.array([CAR_MIDDLE_M, 0.0], np.float32) - starts
+        along = (to_car * sides).sum(axis=-1) / length
+        outside = (sides[..., 1] * to_car[..., 0] - sides[..., 0] * to_car[..., 1]) / length
+        beyond = np.maximum(np.maximum(-along, along - length), 0.0)
+        useless = np.hypot(outside, beyond) > SEEN_M + CAR_HALF_LENGTH_M
+        useless |= outside < -CAR_HALF_LENGTH_M
+        most = int((~useless).sum(axis=1).max(initial=0))
+        if most == 0:
+            return np.full((len(heading), len(self._zone_places)), SEEN_M, np.float32)
+        first = np.argsort(useless, axis=1, kind="stable")[:, :most, None]
+        return self._nearest_in_slices(
+            np.take_along_axis(starts, first, axis=1), np.take_along_axis(sides, first, axis=1)
+        )
+
+    def _nearest_in_slices(self, starts: np.ndarray, sides: np.ndarray) -> np.ndarray:
+        """For every slice, the nearest point of all sides of the parked cars inside it."""
+        starts, sides = starts[:, None], sides[:, None]
+        ax, ay = np.moveaxis(starts - self._zone_places[None, :, None, :], -1, 0)
         sx, sy = sides[..., 0], sides[..., 1]
 
         # A point a + t * s of the side is inside while it is left of the first edge of the
@@ -256,20 +299,29 @@ class ParkingBatch:
             high = np.where(change < 0, np.minimum(high, crossing), high)
             inside &= (change != 0) | (at_start >= 0)
         t = np.clip(-(ax * sx + ay * sy) / (sx * sx + sy * sy), low, high)
-        distance = np.hypot(ax + t * sx, ay + t * sy)
-        distance = np.where(inside & (low <= high), distance, SEEN_M)
-        return np.minimum(distance.min(axis=2), SEEN_M)
+        squared = (ax + t * sx) ** 2 + (ay + t * sy) ** 2
+        squared = np.where(inside & (low <= high), squared, np.float32(SEEN_M**2))
+        return np.minimum(np.sqrt(squared.min(axis=2)), SEEN_M)
 
-    def free_space_m(self) -> np.ndarray:
-        """Like `car.surround.free_space_m`, but for all cars: one value per sensor."""
-        readings = self.readings()
+    def free_space_m(self, wanted: np.ndarray | None = None) -> np.ndarray:
+        """Like `car.surround.free_space_m`, but for all cars: one value per sensor.
+
+        Cars that are not `wanted` are not calculated and get SEEN_M.
+        """
+        if wanted is None:
+            wanted = np.ones(len(self.x), dtype=bool)
+        spaces = np.full((len(self.x), self._ring.sensors), SEEN_M)
+        spaces[wanted] = self._spaces(self.readings(wanted))
+        return spaces
+
+    def _spaces(self, readings: np.ndarray) -> np.ndarray:
         c = self._ring
         place = self._zone_places[None, :, None, :] + readings[..., None, None] * self._fan[None]
         beyond_x = np.maximum(np.abs(place[..., 0] - c.center_forward_m) - c.half_length_m, 0.0)
         beyond_y = np.maximum(np.abs(place[..., 1]) - c.half_width_m, 0.0)
         space = np.hypot(beyond_x, beyond_y).min(axis=2)
         space = np.where(readings >= SEEN_M, SEEN_M, space)
-        return np.minimum(space, SEEN_M).reshape(len(self.x), c.sensors, c.zones).min(axis=2)
+        return np.minimum(space, SEEN_M).reshape(len(readings), c.sensors, c.zones).min(axis=2)
 
 
 def _directions(angles: np.ndarray) -> np.ndarray:

@@ -173,6 +173,25 @@ class EvolveConfig:
     backward_punishment: float
 
 
+@dataclass(frozen=True)
+class EvolveParkingConfig:
+    seed: int
+    population: int
+    generations: int
+    lots_per_generation: int
+    hidden: int
+    initial_std: float
+    difficulty_step: float
+    harder_when_parked: float
+    turn_cost_m: float
+    closer: float
+    precise: float
+    precise_m: float
+    parked: float
+    quick: float
+    hit_punishment: float
+
+
 def load_config[T](config_type: type[T], path: Path) -> T:
     """Read a YAML file into `config_type`, converting degrees to radians."""
     raw = yaml.safe_load(path.read_text(encoding="utf-8"))

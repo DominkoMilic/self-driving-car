@@ -1,0 +1,238 @@
+"""Evolution of parking: cars with random networks try to park, and the best ones have children.
+
+Usage: uv run python -m ml.evolve_parking --way forwards
+
+All cars of a generation park in the same lots, every generation gets new ones, and the lots become
+harder from generation to generation. Each run is saved in runs/park-<way>-<time>/:
+    config.json           settings and git commit
+    stats.csv             scores of every generation
+    best.npz              weights of the best car of every generation, one row each
+    population/000.npy    weights of every car of every generation
+"""
+
+import argparse
+import csv
+import json
+import math
+import os
+import time
+from collections import Counter
+from concurrent.futures import Executor, ProcessPoolExecutor
+from dataclasses import asdict
+from functools import cache
+from multiprocessing import get_context
+from pathlib import Path
+
+import numpy as np
+
+from car.config import CONFIG_DIR, EvolveParkingConfig, ParkingConfig, load_config
+from ml.dataset import git_commit
+from ml.park import ParkingRun, park_all, score, weight_count
+from sim.parking import WAYS, generate_lot
+
+TRAINING_LOTS = 10_000  # seeds below this number. The tests use higher ones.
+CHUNK = 160  # drives that one process calculates together
+
+
+@cache
+def kind_of(seed: int, way: str) -> str:
+    return generate_lot(seed, way, load_config(ParkingConfig, CONFIG_DIR / "parking.yaml")).kind
+
+
+def lots_for(generation: int, way: str, config: EvolveParkingConfig) -> list[int]:
+    """Seeds of the lots, with every kind of space equally often."""
+    rng = np.random.default_rng([config.seed, generation, 1])
+    kinds = ("beside",) if way == "sideways" else ("right angle", "slanted")
+    most = math.ceil(config.lots_per_generation / len(kinds))
+    count: Counter[str] = Counter()
+    seeds: list[int] = []
+    for seed in map(int, rng.permutation(TRAINING_LOTS)):
+        if len(seeds) == config.lots_per_generation:
+            break
+        if count[kind_of(seed, way)] < most:
+            count[kind_of(seed, way)] += 1
+            seeds.append(seed)
+    return seeds
+
+
+def _drive(
+    weights: np.ndarray, seeds: list[int], way: str, difficulty: float, hidden: int
+) -> list[ParkingRun]:
+    config = load_config(ParkingConfig, CONFIG_DIR / "parking.yaml")
+    lots = [generate_lot(seed, way, config, difficulty) for seed in seeds]
+    return park_all(weights, lots, hidden)
+
+
+def drive_all(
+    population: np.ndarray,
+    seeds: list[int],
+    way: str,
+    difficulty: float,
+    hidden: int,
+    pool: Executor,
+) -> list[list[ParkingRun]]:
+    """Every car parks in every lot."""
+    weights = np.repeat(population, len(seeds), axis=0)
+    every = seeds * len(population)
+    jobs = [
+        pool.submit(_drive, weights[i : i + CHUNK], every[i : i + CHUNK], way, difficulty, hidden)
+        for i in range(0, len(every), CHUNK)
+    ]
+    runs = [run for job in jobs for run in job.result()]
+    return [runs[i : i + len(seeds)] for i in range(0, len(runs), len(seeds))]
+
+
+class Evolution:
+    """Breeds the generations. This is the method sep-CMA-ES (Ros and Hansen, 2008).
+
+    The children are spread at random around one middle. It is the average of the better half of
+    their parents, where better ones count more. The spread of every weight adapts: it grows in
+    directions where the good cars differ from the old middle, and shrinks elsewhere. Mixing two
+    parents weight by weight, as in ml/evolve.py, learned much slower here (docs/LOG.md, M9C).
+    """
+
+    def __init__(self, config: EvolveParkingConfig) -> None:
+        self._config = config
+        n = weight_count(config.hidden)
+        children = config.population - 1
+        better = children // 2
+        shares = math.log(better + 0.5) - np.log(np.arange(1, better + 1))
+        self._shares = shares / shares.sum()
+        mass = 1 / float(np.sum(self._shares**2))
+        # The constants of Hansen's tutorial, faster by (n + 2) / 3 because only the spread of
+        # single weights is learned, not how they belong together
+        self._step_rate = (mass + 2) / (n + mass + 5)
+        self._damping = 1 + 2 * max(0, math.sqrt((mass - 1) / (n + 1)) - 1) + self._step_rate
+        self._path_rate = (4 + mass / n) / (n + 4 + 2 * mass / n)
+        faster = (n + 2) / 3
+        self._one_rate = min(1.0, faster * 2 / ((n + 1.3) ** 2 + mass))
+        self._many_rate = min(
+            1 - self._one_rate, faster * 2 * (mass - 2 + 1 / mass) / ((n + 2) ** 2 + mass)
+        )
+        self._mass = mass
+        self._normal_length = math.sqrt(n) * (1 - 1 / (4 * n) + 1 / (21 * n**2))
+        self.middle = np.zeros(n)
+        self._step = config.initial_std
+        self._variance = np.ones(n)
+        self._step_path = np.zeros(n)
+        self._path = np.zeros(n)
+
+    def population(self, generation: int) -> np.ndarray:
+        """Car 0 has the weights of the middle itself. The others are spread around it."""
+        rng = np.random.default_rng([self._config.seed, generation])
+        spread = rng.normal(size=(self._config.population - 1, len(self.middle)))
+        children = self.middle + self._step * np.sqrt(self._variance) * spread
+        return np.vstack([self.middle, children]).astype(np.float32)
+
+    def learn(self, population: np.ndarray, scores: np.ndarray, generation: int) -> None:
+        """Move the middle towards the best cars, and adapt the spread."""
+        ranking = 1 + np.argsort(-scores[1:], kind="stable")[: len(self._shares)]
+        moves = (population[ranking].astype(float) - self.middle) / self._step
+        move = self._shares @ moves
+        self.middle = self.middle + self._step * move
+
+        c = self._step_rate
+        self._step_path = (1 - c) * self._step_path + math.sqrt(c * (2 - c) * self._mass) * (
+            move / np.sqrt(self._variance)
+        )
+        length = float(np.linalg.norm(self._step_path))
+        warm_up = math.sqrt(1 - (1 - c) ** (2 * (generation + 1)))
+        steady = length / warm_up < (1.4 + 2 / (len(move) + 1)) * self._normal_length
+        p = self._path_rate
+        self._path = (1 - p) * self._path + steady * math.sqrt(p * (2 - p) * self._mass) * move
+        self._variance = (
+            (1 - self._one_rate - self._many_rate) * self._variance
+            + self._one_rate * self._path**2
+            + self._many_rate * (self._shares @ moves**2)
+        )
+        self._step *= math.exp(c / self._damping * (length / self._normal_length - 1))
+
+
+def evolve(
+    config: EvolveParkingConfig, way: str, run_dir: Path, workers: int | None = None
+) -> list[dict[str, float]]:
+    (run_dir / "population").mkdir(parents=True)
+    limit = load_config(ParkingConfig, CONFIG_DIR / "parking.yaml").time_limit_s
+    info = {
+        "way": way,
+        "evolve": asdict(config),
+        "weights": weight_count(config.hidden),
+        "git_commit": git_commit(),
+    }
+    (run_dir / "config.json").write_text(json.dumps(info, indent=2) + "\n", encoding="utf-8")
+    evolution = Evolution(config)
+    difficulty = 0.0
+    stats: list[dict[str, float]] = []
+    best = []
+    with ProcessPoolExecutor(workers or os.cpu_count(), mp_context=get_context("spawn")) as pool:
+        for generation in range(config.generations):
+            start = time.perf_counter()
+            population = evolution.population(generation)
+            seeds = lots_for(generation, way, config)
+            runs = drive_all(population, seeds, way, difficulty, config.hidden, pool)
+            scores = np.array([np.mean([score(r, config, limit) for r in car]) for car in runs])
+            evolution.learn(population, scores, generation)
+            winner = int(np.argmax(scores))
+            best.append(population[winner])
+            ends = [r.end for car in runs for r in car]
+            stats.append(
+                {
+                    "generation": generation,
+                    "difficulty": difficulty,
+                    "best": float(scores.max()),
+                    "mean": float(scores.mean()),
+                    "middle": float(scores[0]),
+                    "middle_parked": sum(r.end == "parked" for r in runs[0]),
+                    "best_parked": sum(r.end == "parked" for r in runs[winner]),
+                    "parked_runs": ends.count("parked"),
+                    "hit_runs": ends.count("hit"),
+                    "runs": len(ends),
+                    "seconds": time.perf_counter() - start,
+                }
+            )
+            save(run_dir, stats, np.array(best), population)
+            s = stats[-1]
+            if s["middle_parked"] >= config.harder_when_parked * len(seeds):
+                difficulty = min(round(difficulty + config.difficulty_step, 6), 1.0)
+            print(
+                f"generation {generation:3d}  difficulty {s['difficulty']:.2f}  "
+                f"best {s['best']:5.1f}  mean {s['mean']:5.1f}  "
+                f"best car parked {s['best_parked']}/{len(seeds)}  "
+                f"middle {s['middle']:5.1f} {s['middle_parked']}/{len(seeds)}  "
+                f"all {s['parked_runs']}/{len(ends)}  hit {s['hit_runs']}  {s['seconds']:.0f} s",
+                flush=True,
+            )
+    return stats
+
+
+def save(
+    run_dir: Path,
+    stats: list[dict[str, float]],
+    best: np.ndarray,
+    population: np.ndarray,
+) -> None:
+    with (run_dir / "stats.csv").open("w", newline="", encoding="utf-8") as file:
+        writer = csv.DictWriter(file, list(stats[0]))
+        writer.writeheader()
+        writer.writerows(stats)
+    np.savez_compressed(run_dir / "best.npz", weights=best)
+    np.save(run_dir / "population" / f"{len(stats) - 1:03d}.npy", population)
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    parser.add_argument("--way", choices=WAYS, default="forwards")
+    parser.add_argument("--config", type=Path, default=CONFIG_DIR / "evolve_parking.yaml")
+    parser.add_argument("--runs-dir", type=Path, default=Path("runs"))
+    parser.add_argument("--workers", type=int, help="processes, default: one per core")
+    args = parser.parse_args()
+    config = load_config(EvolveParkingConfig, args.config)
+    run_dir = args.runs_dir / time.strftime(f"park-{args.way}-%Y%m%d-%H%M%S")
+    print(f"{run_dir}: {config.population} cars with {weight_count(config.hidden)} weights each")
+    evolve(config, args.way, run_dir, args.workers)
+
+
+if __name__ == "__main__":
+    main()
