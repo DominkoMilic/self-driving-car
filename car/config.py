@@ -96,6 +96,18 @@ class DistanceSensorConfig:
 
 
 @dataclass(frozen=True)
+class DistanceRingConfig:
+    sensors: int
+    zones: int
+    center_forward_m: float
+    half_length_m: float
+    half_width_m: float
+    max_range_m: float
+    rays: int
+    clearance_m: float
+
+
+@dataclass(frozen=True)
 class SafetyConfig:
     max_speed_mps: float
     max_steering_rate_per_s: float

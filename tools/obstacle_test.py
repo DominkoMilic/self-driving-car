@@ -1,7 +1,9 @@
 """Stop test: put an obstacle on the road and check that the car stops before it.
 
 Usage: uv run python -m tools.obstacle_test runs/m8-small/best.pt --randomize
-       add --anywhere for random places, bends included, instead of straights
+       add --place anywhere for random places, bends included, instead of straights
+       add --place beside to put the obstacle next to the road, where the car must not stop
+       add --front-sensor to use one front sensor instead of the ring
        add --no-safety to see what happens without the safety layer
 
 The policy drives 50 validation tracks, one obstacle each, in alternating directions. The
@@ -24,6 +26,7 @@ import torch
 from car.drive import control_step, safe_control_step
 from car.policy import load_network_policy
 from ml.evaluate import (
+    MAX_VALIDATION_TRACKS,
     VALIDATION_SEEDS,
     make_safety,
     make_sensor,
@@ -38,13 +41,16 @@ APPROACH_M = 3.0
 STRAIGHT_M = 1.0  # the road before the obstacle that should be straight
 TIME_LIMIT_S = 20.0
 STANDING_MPS = 0.005
+BESIDE_ROAD_M = 0.05  # between the road and an obstacle next to it
+PASSED_M = 0.5  # this far behind the car, an obstacle has been passed
+PLACES = ("straight", "anywhere", "beside")
 
 
 @dataclass(frozen=True)
 class Stop:
     seed: int
     direction: int
-    end: str  # "stopped", "hit", "off track" or "time limit"
+    end: str  # "stopped", "passed", "hit", "off track" or "time limit"
     gap_m: float  # free space in front of the car at the end
     top_speed_mps: float
     bend_deg: float  # how much the road turns in the last metre before the obstacle
@@ -63,22 +69,29 @@ def straightest_place(track: Track, direction: int) -> float:
     return float(min(places, key=lambda p: bend_rad(track, p, direction)))
 
 
-def run(index: int, weights: str, randomized: bool, anywhere: bool, safe: bool) -> Stop:
+def run(
+    index: int, weights: str, randomized: bool, where: str, safe: bool, front_only: bool
+) -> Stop:
     torch.set_num_threads(1)
     seed, direction = VALIDATION_SEEDS.start + index, 1 if index % 2 == 0 else -1
     world = make_world(seed, direction, randomized, network_rows_only=True)
     nominal = nominal_conditions()
     policy = load_network_policy(Path(weights), nominal.camera, nominal.car, torch.device("cpu"))
 
-    if anywhere:
-        place = np.random.default_rng(seed).uniform(0.0, world.track.length_m)
-    else:
+    if where == "straight":
         place = straightest_place(world.track, direction)
-    obstacle = Obstacle(*world.track.pose_at(place)[:2])
+    else:
+        place = np.random.default_rng(seed).uniform(0.0, world.track.length_m)
+    x, y, heading = world.track.pose_at(place)
+    obstacle = Obstacle(x, y)
+    if where == "beside":  # on the inside of the track for half of the runs
+        aside = world.track.road_width_m / 2 + BESIDE_ROAD_M + obstacle.radius_m
+        aside *= 1 if index % 4 < 2 else -1
+        obstacle = Obstacle(x - aside * math.sin(heading), y + aside * math.cos(heading))
     world.obstacles.append(obstacle)
     world.reset(progress_m=place - direction * APPROACH_M, direction=direction)
 
-    sensor, safety = make_sensor(world), make_safety(world)
+    sensor, safety = make_sensor(world, front_only=front_only), make_safety(world)
     period_s = world.control_period_s
 
     end, top_speed = "time limit", 0.0
@@ -96,6 +109,8 @@ def run(index: int, weights: str, randomized: bool, anywhere: bool, safe: bool) 
                 break
         if end != "hit" and world.off_track:
             end = "off track"
+        elif end != "hit" and world.laps.distance_m > APPROACH_M + PASSED_M:
+            end = "passed"
         elif safety.stopped and world.state.speed_mps < STANDING_MPS and end != "hit":
             end = "stopped"
     return Stop(
@@ -115,26 +130,33 @@ def main() -> None:
     )
     parser.add_argument("weights")
     parser.add_argument("--randomize", action="store_true", help="other conditions in every run")
-    parser.add_argument("--anywhere", action="store_true", help="random places, bends included")
+    parser.add_argument("--place", choices=PLACES, default="straight", help="where obstacles are")
+    parser.add_argument("--front-sensor", action="store_true", help="one sensor, not the ring")
     parser.add_argument("--no-safety", action="store_true", help="drive without the safety layer")
+    parser.add_argument("--skip-tracks", type=int, default=0, help="use later validation tracks")
     parser.add_argument("--output", type=Path, help="save the results as JSON")
     args = parser.parse_args()
+    if not 0 <= args.skip_tracks <= MAX_VALIDATION_TRACKS - COUNT:
+        parser.error(f"--skip-tracks must be from 0 to {MAX_VALIDATION_TRACKS - COUNT}")
 
     job = partial(
         run,
         weights=args.weights,
         randomized=args.randomize,
-        anywhere=args.anywhere,
+        where=args.place,
         safe=not args.no_safety,
+        front_only=args.front_sensor,
     )
     with ProcessPoolExecutor(os.cpu_count(), mp_context=get_context("spawn")) as pool:
-        stops = list(pool.map(job, range(COUNT)))
+        stops = list(pool.map(job, range(args.skip_tracks, args.skip_tracks + COUNT)))
 
+    wanted = "passed" if args.place == "beside" else "stopped"
     for s in stops:
-        if s.end != "stopped":
+        if s.end != wanted:
             print(s)
     good = [s for s in stops if s.end == "stopped"]
     print(f"stopped before    {len(good)} of {len(stops)} obstacles")
+    print(f"drove past        {sum(s.end == 'passed' for s in stops)} of {len(stops)}")
     if good:
         gaps = [s.gap_m for s in good]
         print(f"space left        {min(gaps):.2f} to {max(gaps):.2f} m")

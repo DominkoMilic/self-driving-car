@@ -6,7 +6,7 @@ The software is built and tested in its own simulator before any hardware is bou
 **Status:** in the simulator, a neural network drives by camera alone. With other
 colours, light, camera position and delay in every run, it finished 2 laps on 19 of 20 tracks that
 it had not seen before, in both directions. It runs from an ONNX file, and a safety layer stops the
-car before obstacles on straights.
+car before obstacles, also in bends.
 See [PLAN.md](PLAN.md) for the plan and [docs/LOG.md](docs/LOG.md) for progress.
 
 ## Setup
@@ -72,8 +72,11 @@ uv run python -m tools.obstacle_test runs/train-<time>/best.onnx
 ```
 
 The first command writes `best.onnx` and checks that it steers the same. The last one puts an
-obstacle on 50 tracks and checks that the car stops before it. In tight bends the single forward
-sensor can see an obstacle too late: with obstacles at random places the car stopped for 45 of 50.
+obstacle on 50 tracks and checks that the car stops before it. Add `--place anywhere` for obstacles
+in bends, or `--place beside` for obstacles next to the road, where the car must not stop.
+
+The car has a ring of 12 distance sensors (`configs/distance_ring.yaml`). The safety layer uses them
+to check the curve that the car is about to drive.
 
 ## Evolution
 
