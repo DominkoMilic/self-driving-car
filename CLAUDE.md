@@ -2,7 +2,9 @@
 
 The full brief is `PLAN.md`. Read it before writing code. Its section 2 rules always apply.
 
-**Current milestone:** M9C (evolving to park: forwards and backwards done, sideways open). M9A (surround sensing) and M9B (backwards) are done.
+**Current milestone:** M9C (evolving to park): all three ways meet the target, waiting for the owner
+check. M9A (surround sensing) and M9B (backwards) are done.
+Still open in M9C: backwards and sideways with the errors of a real car, and one car for all ways.
 Still open from M6: training on `mps`, on the owner's Mac.
 
 ## Commands

@@ -4,3 +4,4 @@
 - 2027-01-01 01:07, `runs/m8-small/best.onnx`, b38aa61df72a6b9350e4a010b31726f8371ad5ce: M9 acceptance: the exported network must repeat the M8 result
 - 2027-01-01 04:34, `parking forwards, park-forwards-20270101-040358`, a63528676e314020cac41d2a9478722467e823ac-dirty: M9C acceptance, parking forwards
 - 2027-01-01 10:58, `parking backwards, park-backwards-20270101-095515`, 461113de84c1111f8c0203d58c3aa3c59dc5b877: M9C acceptance, parking backwards
+- 2027-01-01 11:58, `parking sideways, park-sideways-20270101-101629`, b6491c751dc3c3c97d95c4a68e73e6a1d25e9688: M9C acceptance, parking sideways

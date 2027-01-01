@@ -5,7 +5,7 @@ import type {
 } from "./types.ts";
 
 /** Ways of parking with recorded drives in public/replay/. */
-export const WAYS: Way[] = ["forwards", "backwards"];
+export const WAYS: Way[] = ["forwards", "backwards", "sideways"];
 
 export type Path = {
   count: number;
