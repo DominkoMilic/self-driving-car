@@ -35,6 +35,8 @@ MOST_OFFSET_RAD = math.radians(3.0)
 
 Motion = Callable[[], tuple[float, float, float]]  # forward, left and turned since the last call
 
+HAND_OVER_M = 0.1  # more free way than the safety layer needs, so that it does not stop at once
+
 
 class _LastReading:
     """The ring, read once in every step and then used by everything."""
@@ -131,7 +133,9 @@ class RoadDriver:
         if not (math.isfinite(normal.steering) and math.isfinite(normal.speed)):
             return self.safety.check(normal, frame.t, self._ring.max_range_m, clock())
         smooth = self.guard.smooth(np.array(self._reading.values, dtype=float)[None])
-        wanted = self.around.command(self._road_finder(frame), smooth[0], normal)
+        free = self._path.read(normal.steering, normal.speed < 0.0)
+        allowed = free > self.safety.stopping_distance_m(normal.speed) + HAND_OVER_M
+        wanted = self.around.command(self._road_finder(frame), smooth[0], normal, allowed)
         # The guard thinks in real wheel angles. The driving network does not know of the offset.
         offset = self._offset.rad / self._max_steer_rad
         real = wanted.steering if self.around.active else wanted.steering + offset

@@ -209,7 +209,7 @@ class GoAroundConfig:
     hides_m: float
     hidden_share: float
     lost_m: float
-    in_front_m: float
+    back_out_m: float
     back_m: float
     back_rad: float
     aside_per_m: float

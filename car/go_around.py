@@ -132,8 +132,13 @@ class GoAround:
         self._stood_steps = self._stood_steps + 1 if stands and self._wants_to_drive else 0
         self._to_back_up_m = max(self._to_back_up_m + min(forward_m, 0.0), 0.0)
 
-    def command(self, points: np.ndarray, readings: np.ndarray, normal: Command) -> Command:
-        """`points`: the middle of the road. `normal`: what the driving network wants."""
+    def command(
+        self, points: np.ndarray, readings: np.ndarray, normal: Command, allowed: bool = True
+    ) -> Command:
+        """`points`: the middle of the road. `normal`: what the driving network wants.
+
+        `allowed`: whether the safety layer would let the car drive like `normal`.
+        """
         c = self._c
         if self._points is not None:  # the average with the older images, as seen from here
             old = RoadMap(self._points)
@@ -156,10 +161,8 @@ class GoAround:
             self._tries, self._to_back_up_m, self._wants_to_drive = 1, 0.0, False
             back = abs(here) < c.back_m and abs(road.heading_rad) < c.back_rad
             lost = abs(here) > c.lost_m  # the driving network does not find back by itself
-            # Something beside the road, but the car points at it. The safety layer would stop.
-            in_front = (places[:, 0] > 0) & (places[:, 0] < c.in_front_m)
-            in_front &= np.abs(places[:, 1]) < self._ring.half_width_m + c.clear_m
-            needed = lost or in_front.any()
+            # In a bend, something beside the road can be too near for the speed of the network
+            needed = lost or not allowed
             if not needed and (back or not self.active):
                 self.active = False
                 return normal
@@ -195,6 +198,8 @@ class GoAround:
                 self._to_back_up_m = c.back_up_m
             elif missed:
                 speed = 0.0
+        if abs(here) > self._widest_m + c.back_out_m:
+            self._to_back_up_m = 0.0  # it must not leave the road backwards
         if self._to_back_up_m > 0.0:
             self._path_m, self.left_m = here, None  # it may also take the other side now
             return Command(self._steer_back(road, here), -c.back_up_mps)

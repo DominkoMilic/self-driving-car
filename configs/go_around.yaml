@@ -21,7 +21,7 @@ filter_share: 0.3          # how much a new image counts for where the road is
 hides_m: 0.42              # an obstacle nearer than this hides the lines of the road
 hidden_share: 0.10         # then a new image counts only so much
 lost_m: 0.09               # on a free road, so far from the middle, the road finder takes over
-in_front_m: 1.0            # the same when something beside the road is straight ahead
+back_out_m: 0.01            # it stops backing up when the body is so far outside the road
 back_m: 0.03               # so near to the middle, and so parallel to the road, the driving
 back_deg: 4.0              # network may drive again
 aside_per_m: 0.20          # the path leads this far sideways for every metre, for a gentle swerve
