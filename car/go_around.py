@@ -31,6 +31,8 @@ OTHER_SIDE = 100.0  # cost that is higher than all others
 BACK_TO_MIDDLE = 1.5  # radians of slant for each metre beside the middle
 BACK_TURNS = 1.5  # of the wheels, for each radian that the car has to turn
 LEAST_SLOPE = 0.05
+WAY_STEPS = 200
+BESIDE_ITS_WAY_M = 0.03
 STANDS_M = 0.001  # driving less than this in a step is standing
 PART_OF_SLICE = 0.5
 CHOICE_M = 0.01  # between two places across the road that are compared
@@ -119,6 +121,7 @@ class GoAround:
         self.first_m = math.inf  # along the road to the nearest obstacle on it
         self._path_m = 0.0  # the same for now, on its gentle way there
         self._driven_m = 0.0  # in the last step
+        self._way = np.zeros((0, 2))  # where the rear axle has been, as seen from the car
         self._cost: np.ndarray | None = None  # of every place, averaged over time
         self._looks, self._wrong_side = 0.0, False
         self._nose_to_edge_m = config.nose_to_edge_m
@@ -135,6 +138,9 @@ class GoAround:
         if self._points is not None:
             self._points = seen_after(self._points, forward_m, left_m, turned_rad)
         self._driven_m = forward_m
+        self._way = seen_after(self._way, forward_m, left_m, turned_rad)
+        if forward_m > 0.0:
+            self._way = np.vstack([self._way[-WAY_STEPS:], [0.0, 0.0]])
         stands = abs(forward_m) < STANDS_M
         self._stood_steps = self._stood_steps + 1 if stands and self._wants_to_drive else 0
         self._to_back_up_m = max(self._to_back_up_m + min(forward_m, 0.0), 0.0)
@@ -213,12 +219,23 @@ class GoAround:
                 self._to_back_up_m = c.back_up_m
             elif missed:
                 speed = 0.0
-        if abs(here) > self._widest_m + c.back_out_m:
+        if abs(here) > self._widest_m + c.back_out_m or self._beside_its_way(here):
             self._to_back_up_m = 0.0  # it must not leave the road backwards
         if self._to_back_up_m > 0.0:
             self._path_m, self.left_m = here, None  # it may also take the other side now
             return Command(self._steer_back(road, here), -c.back_up_mps)
         return Command(self._steer(road, self.left_m, first - c.in_line_until_m), speed)
+
+    def _beside_its_way(self, here: float) -> bool:
+        """Whether the car is farther outside than when it came along here.
+
+        The image can be wrong about where the road is. The wheels know where the car came from.
+        """
+        if not len(self._way):
+            return False
+        came_by = self._way[np.hypot(*self._way.T).argmin()]
+        outside = -came_by[1] * math.copysign(1.0, here)
+        return outside > BESIDE_ITS_WAY_M
 
     def _steer_back(self, road: RoadMap, here: float) -> float:
         """Steering backwards, to the middle of the road and then parallel to it."""
