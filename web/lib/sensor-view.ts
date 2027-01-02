@@ -1,7 +1,6 @@
 import * as THREE from "three";
 import { OBSTACLE_COLOUR, rayColour, type Ray } from "./obstacles.ts";
 import { aidBands, isLit, LEVEL_COLOURS, type Warning } from "./parking-aid.ts";
-import type { Point } from "./track.ts";
 import type { Aid, Cylinder } from "./types.ts";
 
 /** Height of the sensors above the floor. */

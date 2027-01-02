@@ -124,7 +124,7 @@ def record(job: tuple[str, int, int], weights: str) -> dict[str, Any]:
 
     log: dict[str, list[float]] = {k: [] for k in ("x", "y", "heading", "steering", "error")}
     readings: list[list[float]] = []
-    steering, end = 0.0, "time limit"
+    steering, end, nearest = 0.0, "time limit", math.inf
     while world.time_s < TIME_LIMIT_S and end == "time limit":
         s = world.state
         seen = ring.read()
@@ -148,7 +148,9 @@ def record(job: tuple[str, int, int], weights: str) -> dict[str, Any]:
             log[name].append(value)
         for _ in range(5):
             world.advance(world.control_period_s / 5)
-            if min(gap_m(o, world.state) for o in world.obstacles) <= 0.0:
+            gap = min(gap_m(o, world.state) for o in world.obstacles)
+            nearest = min(nearest, gap)
+            if gap <= 0.0:
                 end = "hit"
                 break
         if end == "hit":
@@ -167,7 +169,7 @@ def record(job: tuple[str, int, int], weights: str) -> dict[str, Any]:
         "end": end,
         "distance_m": world.laps.distance_m * (-1 if setup == "back" else 1),
         "track_length_m": world.track.length_m,
-        "gap_m": max(min(gap_m(o, world.state) for o in world.obstacles), 0.0),
+        "gap_m": max(nearest if around else gap, 0.0),
         "reason": safety.stop_reason,
         "obstacles": [
             [round(v, 3) for v in (o.x_m, o.y_m, o.radius_m, o.height_m)] for o in world.obstacles

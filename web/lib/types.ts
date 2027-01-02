@@ -24,7 +24,7 @@ export type Cylinder = [number, number, number, number];
 
 /** A drive with obstacles, and what the distance sensors measured. */
 export type ObstacleDrive = Drive & {
-  /** Free space around the car at the end. */
+  /** Free space around the car at the end, or the smallest one of a drive around obstacles. */
   gap: number;
   /** In most setups the first one stands on the road and the others beside it. */
   obstacles: Cylinder[];

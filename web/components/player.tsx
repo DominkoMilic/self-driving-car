@@ -96,6 +96,7 @@ export function Player({ replay }: { replay: Replay }) {
     return () => document.removeEventListener("keydown", onKey);
   }, [playing, gen]);
 
+  const around = source === "obstacles" && selection.view === "one" && replay.obstacles!.meta.setups[gen].id === "around";
   const openCar = (index: number) =>
     dispatch({ type: "select", change: { view: "one", car: index }, keepTime: true });
 
@@ -117,7 +118,9 @@ export function Player({ replay }: { replay: Replay }) {
           </div>
           <p className="mt-2.5 max-w-[75ch]">
             {source === "obstacles"
-              ? "The finished network drives one lap. Obstacles beside the road must be passed, and one stands on the road, where the car must stop. The network only steers. Stopping is the job of the safety layer, which uses the distance sensors. Backwards, the automatic driver steers, because the camera only looks ahead."
+              ? around
+                ? "Three obstacles stand on the road, with enough room beside each. A small network finds the road in the camera image, and the 12 sensors measure how wide the gaps are. The car slows down, drives around the obstacle on the better side, and returns to the middle. Without enough room, it would stop."
+                : "The finished network drives one lap. Obstacles beside the road must be passed, and one stands on the road, where the car must stop. The network only steers. Stopping is the job of the safety layer, which uses the distance sensors. Backwards, the automatic driver steers, because the camera only looks ahead."
               : source === "parking"
               ? parkingText(parkingOf(replay, selection))
               : source === "evolution"
@@ -325,7 +328,7 @@ function Details({ replay, selection, dispatch }: PanelProps) {
         <Facts
           facts={[
             ["Driven", `${drive.distance.toFixed(1)} m`],
-            ["Free space at the end", `${(drive.gap * 100).toFixed(0)} cm`],
+            [setup === "around" ? "Nearest to an obstacle" : "Free space at the end", `${(drive.gap * 100).toFixed(0)} cm`],
             setup === "around"
               ? ["Finished laps", `${entries[gen].drives.filter((d) => d.end === "finished").length} of ${entries[gen].drives.length}`]
               : ["Correct stops", `${entries[gen].drives.filter((d) => d.end === "stopped").length} of ${entries[gen].drives.length}`],
