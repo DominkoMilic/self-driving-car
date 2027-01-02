@@ -199,17 +199,24 @@ def road_finding(run_dir: Path, info: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+AROUND_WORDS = {
+    "room": "obstacles with room beside them",
+    "narrow": "obstacles with a narrow gap",
+    "no room": "obstacles without room",
+}
+
+
 def around_tests(run_dir: Path) -> list[dict[str, Any]]:
     """Drives with obstacles on the road, written by tools/around_test.py and copied here."""
     tests = []
     for path in sorted(run_dir.glob("around-*.json")):
         data = read_json(path)
-        if data["mode"] == "free":
+        if data["mode"] not in AROUND_WORDS:
             continue
-        room = data["mode"] == "room"
+        room, what = data["mode"] != "no room", AROUND_WORDS[data["mode"]]
         good = data["obstacles_passed"] if room else data["ends"].get("stopped", 0)
         total = data["obstacles_on_road"]
-        what = "obstacles with room beside them" if room else "obstacles without room"
+
         tests.append(
             {
                 "id": f"around {data['mode']} {data['first_track']} {data['drives']}",

@@ -277,14 +277,12 @@ class GoAround:
         cost = (np.maximum(c.clear_m - space, 0.0) / c.clear_m) ** 2
         cost += (np.maximum(c.edge_m - edge, 0.0) / c.edge_m) ** 2
         cost += c.middle_cost * np.abs(places)
-        if self._cost is not None:  # one noisy look should not change the plan
-            # Seen from nearby, it is clearer how wide something is. So a near look counts more,
-            # and the car still knows it after it has backed up.
-            weight = 1 / max(first_m, NEAREST_LOOK_M) ** 2
-            self._looks = c.cost_memory * self._looks + weight
+        # One noisy look should not change the plan. Seen from nearby, it is clearer how wide
+        # something is. So a near look counts more, and the car still knows it after it backed up.
+        weight = 1 / max(first_m, NEAREST_LOOK_M) ** 2
+        self._looks = weight + (0.0 if self._cost is None else c.cost_memory * self._looks)
+        if self._cost is not None:
             cost = self._cost + weight / self._looks * (cost - self._cost)
-        else:
-            self._looks = 0.0
         self._cost = cost
         cost = cost.copy()
         if self.left_m is not None:

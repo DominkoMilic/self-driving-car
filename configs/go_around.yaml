@@ -22,7 +22,7 @@ hides_m: 0.42              # an obstacle nearer than this hides the lines of the
 hidden_share: 0.10         # then a new image counts only so much
 jump_m: 0.05                # an image that differs more than this from the older ones counts less
 lost_m: 0.09               # on a free road, so far from the middle, the road finder takes over
-back_out_m: 0.01            # it stops backing up when the body is so far outside the road
+back_out_m: 0.03           # it stops backing up when the body is so far outside the road
 back_m: 0.03               # so near to the middle, and so parallel to the road, the driving
 back_deg: 4.0              # network may drive again
 aside_per_m: 0.20          # the path leads this far sideways for every metre, for a gentle swerve
@@ -38,4 +38,4 @@ in_line_m: 0.04
 stuck_s: 0.8
 back_up_m: 0.60
 back_up_mps: 0.20
-tries: 4                   # for one obstacle
+tries: 6                   # for one obstacle

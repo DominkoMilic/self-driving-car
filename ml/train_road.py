@@ -22,13 +22,17 @@ EPOCHS = 30
 BATCH = 128
 RATE = 1.5e-3
 HUBER_M = 0.05
+DIRECTION = 2.0  # how much the direction of the road counts
 # The near places decide whether the car touches something, and the far ones are hard to see
 IMPORTANCE = torch.tensor([1.0 / (1.0 + i * SPACING_M) ** 2 for i in range(POINTS)])
 
 
 def loss_of(found: torch.Tensor, true: torch.Tensor) -> torch.Tensor:
     each = huber_loss(found, true, delta=HUBER_M, reduction="none").sum(2)
-    return (each * IMPORTANCE.to(each.device)).mean()
+    # A small error between two near places turns the whole road, so their direction counts too
+    steps = huber_loss(found.diff(dim=1), true.diff(dim=1), delta=HUBER_M, reduction="none").sum(2)
+    weight = IMPORTANCE.to(each.device)
+    return (each * weight).mean() + DIRECTION * (steps * weight[1:]).mean()
 
 
 def find_all(model: RoadNet, images: torch.Tensor, device: torch.device) -> torch.Tensor:

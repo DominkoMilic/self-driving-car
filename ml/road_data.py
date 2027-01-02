@@ -24,11 +24,13 @@ from sim.obstacles import Obstacle
 from sim.track import Track
 
 DATA = Path("data/road")
-IMAGES_PER_WORLD = 30
-WORLDS = {"train": range(0, 2400), "val": range(10_000, 10_100)}
+IMAGES_PER_WORLD = 24
+WORLDS = {"train": range(0, 5000), "val": range(10_000, 10_100)}
 ASIDE_M = 0.22
 TURNED_RAD = math.radians(40.0)
 WITH_OBSTACLES = 0.7  # part of the images
+ON_THE_ROAD = 0.5  # part of the obstacles that surely stand on it
+NEAREST_M = 0.25  # in front of the rear axle: nearly at the bumper
 
 
 def road_points(track: Track, x: float, y: float, heading: float, direction: int) -> np.ndarray:
@@ -42,7 +44,7 @@ def road_points(track: Track, x: float, y: float, heading: float, direction: int
 
 def random_obstacle(rng: np.random.Generator, track: Track, progress_m: float) -> Obstacle:
     x, y, heading = track.pose_at(progress_m)
-    left = rng.uniform(-0.45, 0.45)
+    left = rng.uniform(-0.25, 0.25) if rng.random() < ON_THE_ROAD else rng.uniform(-0.45, 0.45)
     return Obstacle(
         x - left * math.sin(heading),
         y + left * math.cos(heading),
@@ -70,7 +72,7 @@ def images_of(seed: int) -> tuple[np.ndarray, np.ndarray]:
         world.obstacles.clear()
         if rng.random() < WITH_OBSTACLES:
             for _ in range(rng.integers(1, 4)):
-                ahead = rng.uniform(0.35, 2.5)
+                ahead = rng.uniform(NEAREST_M, 2.5)
                 world.obstacles.append(random_obstacle(rng, track, progress + direction * ahead))
         images.append(preprocess(world.view(x, y, heading), camera))
         roads.append(road_points(track, x, y, heading, direction))

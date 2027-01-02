@@ -150,12 +150,42 @@ def test_the_network_drives_only_when_the_safety_layer_allows_it() -> None:
 
 def test_it_does_not_leave_the_road_backwards() -> None:
     thing = seen(Obstacle(0.5, 0.0, radius_m=0.05))
-    for left, backs_up in [(0.10, True), (0.20, False)]:
+    far = TRACK.road_width_m / 2 - RING.half_width_m + AROUND.back_out_m
+    for left, backs_up in [(0.10, True), (far + 0.01, False)]:
         around = GoAround(AROUND, RING, CAR, TRACK.road_width_m)
         around.command(STRAIGHT - [0.0, left], thing, NORMAL)
         around._to_back_up_m = 0.3
         command = around.command(STRAIGHT - [0.0, left], thing, NORMAL)
         assert (command.speed < 0) == backs_up
+
+
+def test_it_does_not_back_up_beside_the_way_it_came() -> None:
+    thing = seen(Obstacle(0.5, 0.0, radius_m=0.05))
+    for aside, backs_up in [(0.0, True), (0.05, False)]:
+        around = GoAround(AROUND, RING, CAR, TRACK.road_width_m)
+        road = STRAIGHT - [0.0, 0.05]  # the car is left of the middle
+        around.command(road, thing, NORMAL)
+        for _ in range(20):
+            around.moved(0.02, 0.0, 0.0)
+        around._points = None
+        around.command(road, thing, NORMAL)
+        around._to_back_up_m = 0.3
+        around.moved(-0.02, aside, 0.0)  # the image still shows the car at the same place
+        around._points = None
+        assert (around.command(road, thing, NORMAL).speed < 0) == backs_up
+
+
+def test_a_near_look_counts_more_than_a_far_one() -> None:
+    """A place that was too narrow from nearby stays expensive, when the car looks from far away."""
+
+    def costs(first_look_m: float, second_look_m: float) -> float:
+        around = GoAround(AROUND, RING, CAR, TRACK.road_width_m)
+        around.left_m = 0.0
+        around._best_place(np.array([0.20]), first_look_m, 0.0)
+        around._best_place(np.array([-0.20]), second_look_m, 0.0)
+        return float(around._cost[-1] - around._cost[0])  # left compared to right
+
+    assert costs(0.3, 1.0) > 0 > costs(1.0, 0.3)
 
 
 @pytest.mark.parametrize("offset_deg", [2.0, -1.5])
