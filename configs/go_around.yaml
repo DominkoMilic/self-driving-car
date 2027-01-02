@@ -2,9 +2,11 @@
 look_m: 1.6                # obstacles on the road up to this far ahead matter
 beside_road_m: 0.0         # something this far outside the edge still counts as on the road
 slow_mps: 0.40             # fastest speed while something is on the road ahead or beside the car
+narrow_mps: 0.15           # and where there is hardly any space beside the body
 together_m: 0.50           # things this close behind the nearest one are passed together with it
 clear_m: 0.05              # free space wanted between the body and the obstacle
 edge_m: 0.04               # free space wanted between the body and the edge of the road
+nearest_edge_m: 0.01       # it never plans to come nearer to the edge than this
 least_clear_m: 0.005       # with less than this on both sides, the car does not try
 # The car takes the place across the road with the lowest cost. Having none of the space wanted on
 # one side costs 1, half of it a quarter. One metre away from the middle, or from the last choice:
@@ -19,6 +21,7 @@ filter_share: 0.3          # how much a new image counts for where the road is
 hides_m: 0.42              # an obstacle nearer than this hides the lines of the road
 hidden_share: 0.10         # then a new image counts only so much
 lost_m: 0.09               # on a free road, so far from the middle, the road finder takes over
+in_front_m: 1.0            # the same when something beside the road is straight ahead
 back_m: 0.03               # so near to the middle, and so parallel to the road, the driving
 back_deg: 4.0              # network may drive again
 aside_per_m: 0.20          # the path leads this far sideways for every metre, for a gentle swerve

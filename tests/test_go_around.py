@@ -101,7 +101,7 @@ def test_without_room_it_waits_and_drives_on_when_the_way_is_free() -> None:
 def test_a_car_that_is_stuck_drives_back_and_then_forwards_again() -> None:
     around = GoAround(AROUND, RING, CAR, TRACK.road_width_m)
     readings, driven, speeds = seen(Obstacle(0.5, 0.12, radius_m=0.05)), 0.0, []
-    for _ in range(200):
+    for _ in range(500):
         speed = around.command(STRAIGHT, readings, NORMAL).speed
         speeds.append(speed)
         step = min(speed, 0.0) / CAR.control_rate_hz  # the guard never lets it drive forwards

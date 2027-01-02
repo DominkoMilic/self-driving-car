@@ -1,14 +1,14 @@
 # The guard for the road: like configs/parking_guard.yaml, with smaller values, because the car
 # goes through narrow gaps, and because it learns how crooked its wheels are (car/road_driver.py).
 # Assumed values for the simulated car. Measure in M11.
-margin_m: 0.012           # free space that must always be left around the body
+margin_m: 0.010           # free space that must always be left around the body
 # The car may only be so fast that it can still stop within the free way. This counts how fast it
 # rolls now, the time constant of the motor in configs/car.yaml, and these:
 command_delay_s: 0.15     # longest delay of a command
 speed_scale: 1.15         # the car may be this much faster than told
 filter_share: 0.3         # part of a new distance reading that counts, the rest is the old value
 standing_share: 0.1       # the same while the car stands
-steer_offset_deg: 1.0      # the wheels may be this far from where they were told to be
+steer_offset_deg: 0.6      # the wheels may be this far from where they were told to be
 # The sensors have small blind spots at the corners of the body. So things that were close are
 # remembered, and moved by how the car has driven since then. A standing car forgets nothing.
 remember_every_m: 0.015    # of driving

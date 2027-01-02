@@ -192,9 +192,11 @@ class GoAroundConfig:
     look_m: float
     beside_road_m: float
     slow_mps: float
+    narrow_mps: float
     together_m: float
     clear_m: float
     edge_m: float
+    nearest_edge_m: float
     least_clear_m: float
     middle_cost: float
     change_cost: float
@@ -207,6 +209,7 @@ class GoAroundConfig:
     hides_m: float
     hidden_share: float
     lost_m: float
+    in_front_m: float
     back_m: float
     back_rad: float
     aside_per_m: float

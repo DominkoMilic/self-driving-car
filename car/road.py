@@ -57,6 +57,12 @@ class RoadMap:
         first, second = np.arctan2(self._directions[:2, 1], self._directions[:2, 0])
         return float(1.5 * first - 0.5 * second)
 
+    @property
+    def bend_per_m(self) -> float:
+        """How much the road turns in every metre, in radians. Positive: to the left."""
+        angles = np.arctan2(self._directions[:4, 1], self._directions[:4, 0])
+        return float((angles[3] - angles[0]) / (self._starts[3] - self._starts[0]))
+
     def locate(self, places: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
         """Metres along the road from beside the rear axle, and metres left of its middle.
 

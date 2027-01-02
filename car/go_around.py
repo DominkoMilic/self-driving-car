@@ -22,6 +22,7 @@ AGE_STEPS = 12  # a place where nothing was seen for so long is forgotten
 LOOKS_THROUGH = 2  # a place is empty when this many looks went through it
 SPACE_SHARE = 0.2
 PATH_STEPS = 6
+OTHER_SIDE = 100.0  # cost that is higher than all others
 BACK_TO_MIDDLE = 1.5  # radians of slant for each metre beside the middle
 BACK_TURNS = 1.5  # of the wheels, for each radian that the car has to turn
 LEAST_SLOPE = 0.05
@@ -106,7 +107,8 @@ class GoAround:
         self._half_road = road_width_m / 2
         self._map = ObstacleMap(ring)
         self._points: np.ndarray | None = None
-        most = self._half_road - ring.half_width_m  # then the body is at the edge of the road
+        self._widest_m = self._half_road - ring.half_width_m  # the body is at the edge
+        most = self._widest_m - config.nearest_edge_m
         self._choices = np.linspace(-most, most, 2 * round(most / CHOICE_M) + 1)
         self.left_m: float | None = None  # where the car wants to be beside the middle
         self.first_m = math.inf  # along the road to the nearest obstacle on it
@@ -154,7 +156,11 @@ class GoAround:
             self._tries, self._to_back_up_m, self._wants_to_drive = 1, 0.0, False
             back = abs(here) < c.back_m and abs(road.heading_rad) < c.back_rad
             lost = abs(here) > c.lost_m  # the driving network does not find back by itself
-            if back or not (self.active or lost):
+            # Something beside the road, but the car points at it. The safety layer would stop.
+            in_front = (places[:, 0] > 0) & (places[:, 0] < c.in_front_m)
+            in_front &= np.abs(places[:, 1]) < self._ring.half_width_m + c.clear_m
+            needed = lost or in_front.any()
+            if not needed and (back or not self.active):
                 self.active = False
                 return normal
             if not self.active:
@@ -170,10 +176,12 @@ class GoAround:
             self._space_m = space
         self._space_m += SPACE_SHARE * (space - self._space_m)
         self.blocked = self._space_m < c.least_clear_m and first > 0.0
-        speed = min(normal.speed, c.slow_mps)
+        part = min(max(self._space_m / c.clear_m, 0.0), 1.0)
+        speed = min(normal.speed, c.narrow_mps + part * (c.slow_mps - c.narrow_mps))
         if self.blocked and first < c.wait_m:
             speed = 0.0
-        self._wants_to_drive = speed > 0.0
+        waits = self.blocked and first < c.wait_m and self._tries == 1
+        self._wants_to_drive = speed > 0.0 or waits  # waiting, it drives back once to look again
         stuck = self._stood_steps >= c.stuck_s * self._car.control_rate_hz
         if stuck and self._to_back_up_m > 0.0:
             self._to_back_up_m = 0.0  # no room behind the car either
@@ -196,10 +204,12 @@ class GoAround:
         """Steering backwards, to the middle of the road and then parallel to it."""
         # Backwards, a car comes to the right when its nose points to the left
         nose_m = self._ring.center_forward_m + self._ring.half_length_m
-        most = max((self._choices[-1] - self._c.nose_to_edge_m - abs(here)) / nose_m, 0.0)
+        most = max((self._widest_m - self._c.nose_to_edge_m - abs(here)) / nose_m, 0.0)
         wanted = min(max(BACK_TO_MIDDLE * here, -most), most)
         turn = wanted + road.heading_rad  # still to turn, to the left
-        return min(max(-BACK_TURNS * turn / self._car.max_steer_rad, -1.0), 1.0)
+        along_the_bend = math.atan(self._car.wheelbase_m * road.bend_per_m)
+        angle = along_the_bend - BACK_TURNS * turn
+        return min(max(angle / self._car.max_steer_rad, -1.0), 1.0)
 
     def _best_place(self, aside: np.ndarray, decided: bool) -> tuple[float, float]:
         """Where across the road to drive, and the free space there.
@@ -209,7 +219,7 @@ class GoAround:
         c, places = self._c, self._choices
         # An obstacle between two seen places is no gap, so only the space to the next one counts
         space = np.abs(places[:, None] - aside).min(axis=1) - self._ring.half_width_m
-        edge = places[-1] - np.abs(places)
+        edge = self._widest_m - np.abs(places)
         # Squares, so that in a narrow gap both sides get the same
         cost = (np.maximum(c.clear_m - space, 0.0) / c.clear_m) ** 2
         cost += (np.maximum(c.edge_m - edge, 0.0) / c.edge_m) ** 2
@@ -222,7 +232,7 @@ class GoAround:
             cost += c.change_cost * np.abs(places - self.left_m)
             if decided:
                 beyond = (aside - self.left_m) * (aside - places[:, None]) < 0
-                cost += beyond.any(axis=1)
+                cost += OTHER_SIDE * beyond.any(axis=1)
         best = int(cost.argmin())
         return float(places[best]), float(min(space[best], space.max()))
 
@@ -251,6 +261,6 @@ class GoAround:
         way = 1.0 if to_m > from_m else -1.0
         # On a slanted path, the nose is farther out than the rear axle
         nose_m = self._ring.center_forward_m + self._ring.half_length_m
-        most = (self._choices[-1] - self._c.nose_to_edge_m - way * from_m) / nose_m
+        most = (self._widest_m - self._c.nose_to_edge_m - way * from_m) / nose_m
         slope = max(min(slope, most), LEAST_SLOPE)
         return from_m + way * min(slope * driven_m, abs(to_m - from_m))
