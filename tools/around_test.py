@@ -221,7 +221,7 @@ def run(
     ]
     car = make_driver(world, direction, road, driver)
     if mode == "only driver":
-        car.around.command = lambda points, readings, normal: normal
+        car.around.command = lambda points, readings, normal, allowed: normal
     ring = NoisyRing(
         world, load_config(DistanceRingConfig, CONFIG_DIR / "distance_ring.yaml"), seed
     )
