@@ -1,7 +1,7 @@
 // The shape of a parking lot, drawn in the same way as a track.
 import type { Pose } from "./replay.ts";
-import type { Point, TrackShape } from "./track.ts";
-import type { LotBox, LotData } from "./types.ts";
+import { trackShape, type Point, type TrackShape } from "./track.ts";
+import type { LotBox, LotData, Road } from "./types.ts";
 
 const LINE_M = 0.012;
 const MARGIN_M = 0.25;
@@ -17,8 +17,8 @@ export function cornersOf([x, y, heading, halfLength, halfWidth]: LotBox, inset 
 
 const known = new WeakMap<LotData, TrackShape>();
 
-/** The white lines around the spaces, and the square of floor that holds them. */
-export function lotShape(lot: LotData): TrackShape {
+/** The white lines around the spaces, those of its road, and the square of floor that holds them. */
+export function lotShape(lot: LotData, road?: Road): TrackShape {
   let shape = known.get(lot);
   if (shape) return shape;
   const pieces = lot.spaces.flatMap((space) => {
@@ -28,6 +28,7 @@ export function lotShape(lot: LotData): TrackShape {
       return [corner, outer[next], inner[next], inner[i]];
     });
   });
+  if (lot.site && road) pieces.push(...trackShape(lot.site.track, road).pieces);
   const points = pieces.flat();
   const range = (k: 0 | 1) => {
     const values = points.map((p) => p[k]);

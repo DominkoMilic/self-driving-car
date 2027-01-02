@@ -34,7 +34,7 @@ from car.policy import load_network_policy
 from ml.evaluate import Drive, drive, expert_policy
 from ml.evolve import LAPS, read_stats, score
 from sim.expert import Expert
-from sim.track import generate_track
+from sim.track import Track, generate_track
 from sim.world import World
 
 OUTPUT = Path(__file__).resolve().parent.parent / "web" / "public" / "replay"
@@ -106,6 +106,22 @@ def unpack(steps: bytes, position: list[int]) -> np.ndarray:
     return np.column_stack((path * [0.001, 0.001, HEADING_STEP_RAD], table[:, 3] / STEERING_STEPS))
 
 
+def track_data(track: Track) -> dict[str, Any]:
+    every = len(track.centerline) // TRACK_POINTS
+    points = np.round(track.centerline[::every] * 1000).astype(int)
+    return {"length": round(track.length_m, 3), "points": points.ravel().tolist()}
+
+
+def road_data(config: TrackConfig) -> dict[str, float]:
+    return {
+        "width": config.road_width_m,
+        "edge": config.edge_line_width_m,
+        "center": config.center_line_width_m,
+        "dash": config.center_dash_m,
+        "gap": config.center_gap_m,
+    }
+
+
 class Builder:
     def __init__(self, evolve_config: EvolveConfig, track_config: TrackConfig) -> None:
         self.steps = Steps()
@@ -116,13 +132,7 @@ class Builder:
     def pack(self, d: dict[str, Any]) -> dict[str, Any]:
         """The parts of one drive that the page shows."""
         if d["seed"] not in self.tracks:
-            track = generate_track(d["seed"], self._track_config)
-            every = len(track.centerline) // TRACK_POINTS
-            points = np.round(track.centerline[::every] * 1000).astype(int)
-            self.tracks[d["seed"]] = {
-                "length": round(track.length_m, 3),
-                "points": points.ravel().tolist(),
-            }
+            self.tracks[d["seed"]] = track_data(generate_track(d["seed"], self._track_config))
         fields = {k: v for k, v in d.items() if k != "score"}
         return {
             "track": d["seed"],
@@ -178,13 +188,7 @@ def build(evolution: Path, training: Path, output: Path) -> None:
         "period": 1 / car.control_rate_hz,
         "headingStep": HEADING_STEP_RAD,
         "steeringSteps": STEERING_STEPS,
-        "road": {
-            "width": track_config.road_width_m,
-            "edge": track_config.edge_line_width_m,
-            "center": track_config.center_line_width_m,
-            "dash": track_config.center_dash_m,
-            "gap": track_config.center_gap_m,
-        },
+        "road": road_data(track_config),
         "camera": {
             "height": camera.height_m,
             "forward": camera.forward_offset_m,

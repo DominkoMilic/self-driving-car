@@ -10,23 +10,23 @@ import { Transport } from "./transport";
 import { Checkbox, Choice, Title } from "./ui";
 import { usePlayback } from "./use-playback";
 
-const LAYERS = { obstacles: false, rays: false, levels: true };
+const LAYERS = { obstacles: true, rays: false, levels: true };
 const WAIT_MS = 1200;
 
-/** The finished car in one lot after another. */
-export function OneCar() {
+/** The finished car in one lot after another. `run` is a file in public/history/. */
+export function OneCar({ run }: { run: string }) {
   const [replay, setReplay] = useState<Replay | null>(null);
   const [error, setError] = useState("");
   useEffect(() => {
     let mounted = true;
-    loadRun("one-car").then(
+    loadRun(run).then(
       (loaded) => mounted && setReplay(loaded),
       (reason: Error) => mounted && setError(reason.message),
     );
     return () => {
       mounted = false;
     };
-  }, []);
+  }, [run]);
   if (replay) return <Viewer replay={replay} />;
   return <p role="status" className="min-h-120 py-5">{error || "Loading the drives"}</p>;
 }

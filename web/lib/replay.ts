@@ -91,7 +91,7 @@ export class Replay {
   /** The white markings of a track or a parking lot, and the floor around them. */
   shape(track: number | string): TrackShape {
     const lot = this.lotOf(track);
-    return lot ? lotShape(lot) : trackShape(this.meta.tracks[track], this.meta.road);
+    return lot ? lotShape(lot, this.meta.road) : trackShape(this.meta.tracks[track], this.meta.road);
   }
 
   /** Distances in metres that the sensors measured at a step, one for every zone. */
@@ -198,12 +198,12 @@ export async function loadReplay(base = "/replay"): Promise<Replay> {
 
 /** One evolution of parking on its own, without any tracks. */
 export function parkingReplay(parking: ParkingRuns): Replay {
-  const { period, headingStep, steeringSteps, run } = parking.meta;
+  const { period, headingStep, steeringSteps, run, road } = parking.meta;
   const nobody = { score: 0, drives: [] };
   return new Replay(
     {
       runs: [run], period, headingStep, steeringSteps,
-      road: { width: 0, edge: 0, center: 0, dash: 0, gap: 0 },
+      road: road ?? { width: 0, edge: 0, center: 0, dash: 0, gap: 0 },
       camera: CAMERA,
       tracks: {}, stats: [], generations: [],
       showcase: { expert: nobody, evolution: [], training: [], trainingError: [] },

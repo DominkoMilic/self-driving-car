@@ -12,6 +12,8 @@ const OUTLINE = "#2c2e2f";
 /** A car in a parking lot that hit something. */
 const CRASHED_COLOUR = "#e5262b";
 export const WANTED_COLOUR = "#2f7d4f";
+/** The same blue as in the simulator's camera. */
+export const BLUE_LINE = "#1e5adc";
 export const PARKED_COLOUR = "#9aa3ab";
 /** Cars that are not highlighted leave a trail of this many steps: one second. */
 const SHORT_TRAIL = 20;
@@ -45,6 +47,7 @@ function trackImage(replay: Replay, track: number | string, width: number): HTML
       fillPieces(g, [cornersOf(box).map(([x, y]) => toCanvas(bounds, width, x, y))]);
     };
     if (lot) fillBox(lot.wanted, WANTED_COLOUR);
+    for (const part of lot?.site?.line ?? []) fillBox(part, BLUE_LINE);
     for (const car of lot?.parked ?? []) fillBox(car, PARKED_COLOUR);
     g.fillStyle = LINES;
     fillPieces(g, pieces.map((p) => p.map(([x, y]) => toCanvas(bounds, width, x, y))));

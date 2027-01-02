@@ -21,7 +21,7 @@ export function obstaclesOf(replay: Replay, scene: Scene): Cylinder[] {
   for (const { drive } of scene.items) {
     if (replay.setupOf(drive)) return (drive as ObstacleDrive).obstacles;
   }
-  return [];
+  return replay.lotOf(scene.track)?.site?.obstacles ?? [];
 }
 
 /** What the sensors of a car measured at a time. Empty for drives without sensors. */

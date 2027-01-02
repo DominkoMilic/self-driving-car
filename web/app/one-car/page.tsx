@@ -21,7 +21,7 @@ export default function OneCarPage() {
       </PageHeader>
       <main>
         <Band>
-          <OneCar />
+          <OneCar run="one-car" />
           <section id="result" className="mt-8">
             <Title>Test in {result.accepted.toLocaleString("en")} mixed lots</Title>
             <div className="mt-2 max-w-xl">

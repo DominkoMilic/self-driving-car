@@ -79,6 +79,17 @@ export type LotData = {
   goal: [number, number, number];
   /** How the finished car chose to park here. */
   way?: Way;
+  /** Where the lot belongs to a complete drive. Everything is in the world of the track then. */
+  site?: SiteData;
+};
+
+/** What leads to a parking lot. */
+export type SiteData = {
+  track: TrackData;
+  /** The blue line and the bar at its end. */
+  line: LotBox[];
+  /** The one on the road comes first. */
+  obstacles: Cylinder[];
 };
 
 export type Way = "forwards" | "backwards" | "sideways";
@@ -105,6 +116,8 @@ export type ParkingMeta = {
   period: number;
   headingStep: number;
   steeringSteps: number;
+  /** The markings of the road, where the lots belong to complete drives. */
+  road?: Road;
 };
 
 /** Ways to end a drive without a crash or leaving the road. */

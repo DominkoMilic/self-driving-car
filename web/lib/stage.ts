@@ -3,7 +3,7 @@ import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { CarSet } from "./car-set.ts";
-import { PARKED_COLOUR, WANTED_COLOUR } from "./draw-map.ts";
+import { BLUE_LINE, PARKED_COLOUR, WANTED_COLOUR } from "./draw-map.ts";
 import { buildGround, buildSpace, buildTrail, disposeAll } from "./ground.ts";
 import { cornersOf, parkedPose } from "./lot.ts";
 import { obstaclesOf, raysOf, type Layers } from "./obstacles.ts";
@@ -61,6 +61,8 @@ export class Stage {
   private middle: [number, number] = [0, 0];
   private lotInView = false;
   private smoke: Smoke | null = null;
+  private readonly sun = new THREE.DirectionalLight("#ffffff", 1.1);
+  private readonly lamp = new THREE.SpotLight("#fff4e6", 60, 0, 0.75, 1); // brighter in the middle
   private obstacles = new THREE.Group();
   private rays: RayFan | null = null;
   private levels: LevelRing[] = [];
@@ -81,15 +83,12 @@ export class Stage {
     this.world.environmentIntensity = 0.3;
     pmrem.dispose();
 
-    const sun = new THREE.DirectionalLight("#ffffff", 1.1);
-    sun.position.set(-3, 2.5, 7);
+    const sun = this.sun;
+    
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
     sun.shadow.normalBias = 0.004;
-    Object.assign(sun.shadow.camera, { left: -4.2, right: 4.2, top: 4.2, bottom: -4.2, near: 1, far: 15 });
-    const lamp = new THREE.SpotLight("#fff4e6", 60, 0, 0.75, 1); // brighter in the middle
-    lamp.position.set(0, 0, 5.5);
-    this.world.add(sun, lamp, lamp.target, this.content);
+    this.world.add(sun, sun.target, this.lamp, this.lamp.target, this.content);
 
     this.camera.up.set(0, 0, 1);
     this.controls = new OrbitControls(this.camera, canvas);
@@ -141,6 +140,7 @@ export class Stage {
     this.addLot(scene);
     this.size = shape.bounds.size;
     this.middle = [shape.bounds.x, shape.bounds.y];
+    this.light(scene);
 
     this.solid = new CarSet(scene.items.length);
     this.faint = new CarSet(scene.items.length, FAINT_OPACITY);
@@ -166,12 +166,30 @@ export class Stage {
     }
   }
 
+  /** A complete drive needs more floor than the tracks, and it does not lie in the middle. */
+  private light(scene: Scene): void {
+    const large = this.replay.lotOf(scene.track)?.site !== undefined;
+    const [x, y] = large ? this.middle : [0, 0];
+    const wide = large ? Math.max(this.size / USUAL_SIZE_M, 1) : 1;
+    this.sun.position.set(x - 3 * wide, y + 2.5 * wide, 7 * wide);
+    this.sun.target.position.set(x, y, 0);
+    const reach = 4.2 * wide;
+    Object.assign(this.sun.shadow.camera, {
+      left: -reach, right: reach, top: reach, bottom: -reach, near: 1, far: 15 * wide,
+    });
+    this.sun.shadow.camera.updateProjectionMatrix();
+    this.lamp.position.set(x, y, 5.5 * wide);
+    this.lamp.intensity = 60 * wide ** 2;
+    this.lamp.target.position.set(x, y, 0);
+  }
+
   /** The wanted space and the parked cars of a parking lot. */
   private addLot(scene: Scene): void {
     const lot = this.replay.lotOf(scene.track);
     const middle = this.replay.parking[0]?.meta.aid.body[0] ?? 0;
     if (!lot) return;
     this.content.add(buildSpace(cornersOf(lot.wanted), WANTED_COLOUR));
+    for (const part of lot.site?.line ?? []) this.content.add(buildSpace(cornersOf(part), BLUE_LINE));
     this.parked = new CarSet(lot.parked.length);
     lot.parked.forEach((box, i) => {
       this.parked!.place(i, parkedPose(box, middle));
