@@ -1,0 +1,23 @@
+# Going around obstacles (M9E). Chosen on development tracks.
+look_m: 1.6                # obstacles on the road up to this far ahead matter
+beside_road_m: 0.0         # something this far outside the edge still counts as on the road
+slow_mps: 0.40             # fastest speed while something is on the road ahead or beside the car
+together_m: 0.50           # things this close behind the nearest one are passed together with it
+clear_m: 0.05              # free space wanted between the body and the obstacle
+edge_m: 0.04               # free space wanted between the body and the edge of the road
+least_clear_m: 0.01        # with less than this on both sides, the car does not try
+# Of all places across the road, the car takes the one with the lowest cost. One metre less space
+# than wanted costs 1. One metre away from the middle, or from the last choice, costs this much:
+middle_cost: 0.30
+change_cost: 0.10
+behind_m: 0.10             # the obstacle is passed when it is this far behind the rear axle
+wait_m: 0.45               # without enough room, stop when the obstacle is this far from the axle
+lookahead_m: 0.42          # the point of the wanted path that the car steers to
+filter_share: 0.5          # how much a new image counts for where the road is
+back_m: 0.03               # near enough to the middle to let the driving network drive again
+# If the guard holds the car although there is room, its way in was too steep. Then it drives back,
+# turns straight, and tries again:
+stuck_s: 0.8
+back_up_m: 0.35
+back_up_mps: 0.20
+tries: 3                   # for one obstacle

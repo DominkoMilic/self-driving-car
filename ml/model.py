@@ -65,6 +65,27 @@ class TinyNet(nn.Module):
         return torch.tanh(self.output(torch.tanh(self.hidden(contrast)))).squeeze(1)
 
 
+class RoadNet(nn.Module):
+    """Finds the middle of the road (car/road.py). Same images as PilotNet, half its filters.
+
+    Output: N x `points` x 2, places on the middle of the road, metres forward and left of the
+    rear axle.
+    """
+
+    def __init__(self, points: int) -> None:
+        super().__init__()
+        self.points = points
+        sizes = [(3, 12, 5, 2), (12, 18, 5, 2), (18, 24, 5, 2), (24, 32, 3, 1), (32, 32, 3, 1)]
+        layers: list[nn.Module] = []
+        for before, after, kernel, stride in sizes:
+            layers += [nn.Conv2d(before, after, kernel, stride=stride), nn.ReLU()]
+        layers += [nn.Flatten(), nn.Linear(32 * 18, 128), nn.ReLU(), nn.Linear(128, 64), nn.ReLU()]
+        self.layers = nn.Sequential(*layers, nn.Linear(64, 2 * points))
+
+    def forward(self, images: torch.Tensor) -> torch.Tensor:
+        return self.layers(images.float() / 127.5 - 1.0).reshape(-1, self.points, 2)
+
+
 def load_model(path: Path) -> nn.Module:
     """Build the network that a weights file belongs to."""
     weights = torch.load(path, map_location="cpu", weights_only=True)

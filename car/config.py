@@ -187,6 +187,28 @@ class ParkingGuardConfig:
 
 
 @dataclass(frozen=True)
+class GoAroundConfig:
+    look_m: float
+    beside_road_m: float
+    slow_mps: float
+    together_m: float
+    clear_m: float
+    edge_m: float
+    least_clear_m: float
+    middle_cost: float
+    change_cost: float
+    behind_m: float
+    wait_m: float
+    lookahead_m: float
+    filter_share: float
+    back_m: float
+    stuck_s: float
+    back_up_m: float
+    back_up_mps: float
+    tries: int
+
+
+@dataclass(frozen=True)
 class SpaceFinderConfig:
     cell_m: float
     reach_m: float

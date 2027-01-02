@@ -391,6 +391,28 @@ The numbers come from the files of the runs, never typed in by hand. Runs with d
 
 **Accept when** every run named in `docs/LOG.md` has a page, its numbers agree with the log, and the page still loads quickly on a phone.
 
+### M9E. Going around obstacles (the owner's decision, 2027-01-02)
+
+Until now the car stops before everything that stands on the road. Now it drives around it if there is room.
+
+1. **Road finder:** a small network that says, from the camera image, where the middle of the road is, also when the car is beside it, turned, or when an obstacle hides a part of the lines. It learns from simulated images with exact labels.
+2. **Going around** (`car/go_around.py`, plain code): slow down, compare the room on both sides with the 12 sensors, drive past on the better side and return to the middle. If there is not enough room, stop before the obstacle. If the obstacle goes away, drive on.
+3. On a free road, the finished driving network drives as before. The safety layer checks every command, as before.
+
+"Room" means that the widest gap between the obstacle and the edge of the road is at least 24 cm: the 16 cm of the car and 4 cm on both sides. The whole body of the car must stay on the road.
+
+**Accept when**, with randomised conditions and noisy sensors, on tracks that were never used before:
+- **Laps with room:** 1,000 laps with three obstacles of random size, place and side on the road, and some beside it. 0 touches, and at most 1 in 100 obstacles not passed (stopped, or any part of the body left the road).
+- **No room:** 1,000 drives towards an obstacle that leaves less than 18 cm. 0 touches, and the car stops every time.
+- On a road without obstacles, the car drives as well as before.
+- Owner check: the drives on the web page look right.
+
+### M9F. One complete drive (the owner's decision, 2027-01-02)
+
+A parking lot next to the track. One program follows the track, goes around an obstacle, leaves the track at the lot, and parks in the space it was told. The same finished parts do the work, and one small program decides which of them drives.
+
+**Accept when**, on 1,000 new tracks with lots of all kinds: 0 touches, and at least 97 in 100 drives that were not refused end parked. This is lower than the 99 in 100 of each part, because the mistakes of the parts add up. Owner check: the whole drive on the web page, in 3D.
+
 ### M10. Supek cluster (only after the professor arranges access)
 
 The project does not depend on this. It is for the comparisons in M8 and later, larger models.
@@ -441,7 +463,7 @@ Order of work:
 | Training and driving see different images | Both must use `car/preprocess.py`; add a test |
 | Works in the simulator, fails in reality | More randomisation, measured parameters, some real data |
 | Evolution finds a loophole in the score | Watch the replays, and judge by the M7 driving test instead of the score |
-| Simulator grows forever | Freeze its features after M9 |
+| Simulator grows forever | Freeze its features after M9F |
 
 ## 9. README for the finished project
 
