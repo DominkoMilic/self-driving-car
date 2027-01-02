@@ -24,6 +24,9 @@ SPACE_SHARE = 0.2
 PATH_STEPS = 6
 LOOKS_AGAIN = 2  # times that a waiting car drives back to see if there is room after all
 NEAR_POINTS = 4  # of the road, which the camera sees best
+NEAREST_LOOK_M = 0.3
+FITS_M = 0.01
+MUCH_BETTER = 0.5  # the cost of the other side is lower by this
 OTHER_SIDE = 100.0  # cost that is higher than all others
 BACK_TO_MIDDLE = 1.5  # radians of slant for each metre beside the middle
 BACK_TURNS = 1.5  # of the wheels, for each radian that the car has to turn
@@ -117,6 +120,7 @@ class GoAround:
         self._path_m = 0.0  # the same for now, on its gentle way there
         self._driven_m = 0.0  # in the last step
         self._cost: np.ndarray | None = None  # of every place, averaged over time
+        self._looks, self._wrong_side = 0.0, False
         self._nose_to_edge_m = config.nose_to_edge_m
         self._space_m: float | None = None  # beside the body there, averaged over time
         self._stood_steps = 0  # although it wanted to drive
@@ -180,7 +184,7 @@ class GoAround:
         self.active = True
         first = self.first_m = float(along[ahead].min())
         in_the_way = aside[ahead & (along < max(first, 0) + c.together_m)]
-        self.left_m, space = self._best_place(in_the_way, first < c.decided_m, road.bend_per_m)
+        self.left_m, space = self._best_place(in_the_way, first, road.bend_per_m)
         if self._space_m is None or self._to_back_up_m > 0.0:
             self._space_m = space
         self._space_m += SPACE_SHARE * (space - self._space_m)
@@ -190,14 +194,18 @@ class GoAround:
         speed = min(normal.speed, c.narrow_mps + part * (c.slow_mps - c.narrow_mps))
         if self.blocked and first < c.wait_m:
             speed = 0.0
-        waits = self.blocked and first < c.wait_m and self._tries <= LOOKS_AGAIN
+        again = self._tries <= LOOKS_AGAIN or self._wrong_side
+        waits = self.blocked and first < c.wait_m and again
         self._wants_to_drive = speed > 0.0 or waits  # waiting, it drives back to look again
         stuck = self._stood_steps >= c.stuck_s * self._car.control_rate_hz
         if stuck and self._to_back_up_m > 0.0:
             self._to_back_up_m = 0.0  # no room behind the car either
             self._stood_steps = 0
         beside_it = c.in_line_from_m < first < c.in_line_until_m
+        # Not where it wants to be, and there it does not fit either
         missed = beside_it and not self.blocked and abs(here - self.left_m) > c.in_line_m
+        there = self._spaces(np.array([here]), in_the_way, road.bend_per_m)
+        missed = missed and min(there[0][0], there[1][0]) < FITS_M
         if (stuck or missed) and self._to_back_up_m == 0.0:
             self._stood_steps = 0
             if self._tries < c.tries:
@@ -223,36 +231,53 @@ class GoAround:
         angle = along_the_bend - BACK_TURNS * turn
         return min(max(angle / self._car.max_steer_rad, -1.0), 1.0)
 
-    def _best_place(
-        self, aside: np.ndarray, decided: bool, bend_per_m: float
-    ) -> tuple[float, float]:
-        """Where across the road to drive, and the free space there.
-
-        `aside`: what is in the way. `decided`: too late to take the other side of it.
-        """
-        c, places = self._c, self._choices
-        # An obstacle between two seen places is no gap, so only the space to the next one counts
+    def _spaces(
+        self, places: np.ndarray, aside: np.ndarray, bend_per_m: float
+    ) -> tuple[np.ndarray, np.ndarray]:
+        """Beside a car in these places: free to the next obstacle, and to the edge of the road."""
         # In a bend, the nose is farther outside than the rear axle, by up to 4 cm
         nose_m = self._ring.center_forward_m + self._ring.half_length_m
         nose = places - nose_m**2 * bend_per_m / 2
         space = np.minimum(
             np.abs(places[:, None] - aside).min(axis=1), np.abs(nose[:, None] - aside).min(axis=1)
         )
-        space -= self._ring.half_width_m
         edge = self._widest_m - np.maximum(np.abs(places), np.abs(nose))
+        return space - self._ring.half_width_m, edge
+
+    def _best_place(
+        self, aside: np.ndarray, first_m: float, bend_per_m: float
+    ) -> tuple[float, float]:
+        """Where across the road to drive, and the free space there.
+
+        `aside`: what is in the way. `first_m`: how far it is. Near it, it is too late to take the
+        other side.
+        """
+        c, places = self._c, self._choices
+        self._wrong_side = False
+        # An obstacle between two seen places is no gap, so only the space to the next one counts
+        space, edge = self._spaces(places, aside, bend_per_m)
         # Squares, so that in a narrow gap both sides get the same
         cost = (np.maximum(c.clear_m - space, 0.0) / c.clear_m) ** 2
         cost += (np.maximum(c.edge_m - edge, 0.0) / c.edge_m) ** 2
         cost += c.middle_cost * np.abs(places)
         if self._cost is not None:  # one noisy look should not change the plan
-            cost = c.cost_share * cost + (1 - c.cost_share) * self._cost
+            # Seen from nearby, it is clearer how wide something is. So a near look counts more,
+            # and the car still knows it after it has backed up.
+            weight = 1 / max(first_m, NEAREST_LOOK_M) ** 2
+            self._looks = c.cost_memory * self._looks + weight
+            cost = self._cost + weight / self._looks * (cost - self._cost)
+        else:
+            self._looks = 0.0
         self._cost = cost
         cost = cost.copy()
         if self.left_m is not None:
             cost += c.change_cost * np.abs(places - self.left_m)
-            if decided:
-                beyond = (aside - self.left_m) * (aside - places[:, None]) < 0
-                cost += OTHER_SIDE * beyond.any(axis=1)
+            if first_m < c.decided_m:
+                beyond = ((aside - self.left_m) * (aside - places[:, None]) < 0).any(axis=1)
+                if beyond.any() and not beyond.all():
+                    better = cost[~beyond].min() - cost[beyond].min()
+                    self._wrong_side = better > MUCH_BETTER
+                cost += OTHER_SIDE * beyond
         best = int(cost.argmin())
         return float(places[best]), float(min(space[best], space.max()))
 

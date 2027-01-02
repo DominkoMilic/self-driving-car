@@ -94,7 +94,7 @@ def test_it_passes_on_the_side_with_more_room(left: float) -> None:
 def test_it_knows_that_its_nose_is_outside_in_a_bend() -> None:
     def place(bend_per_m: float) -> float:
         around = GoAround(AROUND, RING, CAR, TRACK.road_width_m)
-        return around._best_place(np.array([0.05]), False, bend_per_m)[0]
+        return around._best_place(np.array([0.05]), 1.0, bend_per_m)[0]
 
     # The obstacle is on the left. In a bend to the right, the nose is nearer to it than the
     # rear axle, so the car drives farther to the right.

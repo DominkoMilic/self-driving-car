@@ -200,7 +200,7 @@ class GoAroundConfig:
     least_clear_m: float
     middle_cost: float
     change_cost: float
-    cost_share: float
+    cost_memory: float
     decided_m: float
     behind_m: float
     wait_m: float

@@ -12,7 +12,7 @@ least_clear_m: 0.005       # with less than this on both sides, the car does not
 # one side costs 1, half of it a quarter. One metre away from the middle, or from the last choice:
 middle_cost: 2.0
 change_cost: 2.0
-cost_share: 0.15           # how much the newest look counts for the cost of a place
+cost_memory: 0.90           # how much of the older looks at a place is kept in every step
 decided_m: 0.80            # nearer than this, the car stays on the side that it has chosen
 behind_m: 0.10             # the obstacle is passed when it is this far behind the rear axle
 wait_m: 0.45               # without enough room, stop when the obstacle is this far from the axle
