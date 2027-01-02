@@ -11,15 +11,16 @@ from car.config import (
     TrackConfig,
     load_config,
 )
-from car.go_around import AGE_STEPS, GoAround, ObstacleMap
+from car.go_around import AGE_STEPS, GoAround, ObstacleMap, seen_after
 from car.interfaces import Command, Frame
 from car.road import POINTS, SPACING_M, RoadMap
+from car.road_driver import WheelOffset
 from ml.evaluate import make_world
 from ml.road_data import road_points
 from sim.obstacles import Obstacle, RingSensor
 from sim.physics import CarState
 from sim.track import generate_track
-from tools.around_test import NO_ROOM_M, ROOM_M, make_driver, put_obstacles, run
+from tools.around_test import NARROW_M, NO_ROOM_M, ROOM_M, make_driver, put_obstacles, run
 
 CAR = load_config(CarConfig, CONFIG_DIR / "car.yaml")
 RING = load_config(DistanceRingConfig, CONFIG_DIR / "distance_ring.yaml")
@@ -112,6 +113,58 @@ def test_a_car_that_is_stuck_drives_back_and_then_forwards_again() -> None:
     assert speeds[0] > 0 and any(backwards) and around._tries == AROUND.tries
     assert speeds[-1] > 0  # then it only waits for a free way
     assert driven >= -(AROUND.tries - 1) * (AROUND.back_up_m + 0.02)
+
+
+def test_places_are_moved_by_the_cars_own_movement() -> None:
+    places = np.array([[1.0, 0.0], [0.5, 0.3]])
+    assert np.allclose(seen_after(places, 0.5, 0.0, 0.0), [[0.5, 0.0], [0.0, 0.3]])
+    # After a quarter turn to the left, what was in front is on the right
+    assert np.allclose(seen_after(places, 0.0, 0.0, math.pi / 2), [[0.0, -1.0], [0.3, -0.5]])
+
+
+@pytest.mark.parametrize("left", [0.12, -0.12])
+def test_beside_the_middle_it_steers_back(left: float) -> None:
+    """The road is free again, and the car stands `left` of its middle."""
+    around = GoAround(AROUND, RING, CAR, TRACK.road_width_m)
+    road = STRAIGHT - [0.0, left]
+    command = around.command(road, seen(), NORMAL)
+    assert around.active and command.steering * left < 0
+
+
+def test_the_network_drives_only_when_the_safety_layer_allows_it() -> None:
+    around = GoAround(AROUND, RING, CAR, TRACK.road_width_m)
+    command = around.command(STRAIGHT, seen(), NORMAL, allowed=False)
+    assert around.active and 0 < command.speed <= AROUND.slow_mps
+    assert around.command(STRAIGHT, seen(), NORMAL) == NORMAL and not around.active
+
+
+def test_it_does_not_leave_the_road_backwards() -> None:
+    thing = seen(Obstacle(0.5, 0.0, radius_m=0.05))
+    for left, backs_up in [(0.10, True), (0.20, False)]:
+        around = GoAround(AROUND, RING, CAR, TRACK.road_width_m)
+        around.command(STRAIGHT - [0.0, left], thing, NORMAL)
+        around._to_back_up_m = 0.3
+        command = around.command(STRAIGHT - [0.0, left], thing, NORMAL)
+        assert (command.speed < 0) == backs_up
+
+
+@pytest.mark.parametrize("offset_deg", [2.0, -1.5])
+def test_it_learns_that_the_wheels_are_crooked(offset_deg: float) -> None:
+    offset, real = WheelOffset(CAR), math.radians(offset_deg)
+    for _ in range(200):
+        offset.told(0.2)
+        wheel = offset._wheel_rad + real
+        offset.moved(0.02, 0.02 * math.tan(wheel) / CAR.wheelbase_m)
+    assert offset.rad == pytest.approx(real, abs=math.radians(0.1))
+
+
+def test_narrow_gaps_are_narrow() -> None:
+    for seed in range(20):
+        track = generate_track(seed, TRACK)
+        for o in put_obstacles(track, seed, 1, "narrow")[:3]:
+            left = track.locate(o.x_m, o.y_m).center_error_m
+            room = track.road_width_m / 2 + abs(left) - o.radius_m
+            assert NARROW_M - 0.005 <= room <= ROOM_M + 0.005
 
 
 @pytest.mark.parametrize("mode", ["room", "no room"])

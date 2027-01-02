@@ -401,9 +401,12 @@ Until now the car stops before everything that stands on the road. Now it drives
 
 "Room" means that the widest gap between the obstacle and the edge of the road is at least 24 cm: the 16 cm of the car and 4 cm on both sides. The whole body of the car must stay on the road.
 
+**Narrow gaps (the owner's wish, 2027-01-02):** the car also tries gaps of only 20 to 24 cm, 2 to 4 cm on both sides, and creeps through them. Here, 0 touches is a rule too. How many it passes is measured and reported, without a target: the sensors are wrong by about 1 cm, so sometimes the car cannot know that it fits, and then it must stop.
+
 **Accept when**, with randomised conditions and noisy sensors, on tracks that were never used before:
 - **Laps with room:** 1,000 laps with three obstacles of random size, place and side on the road, and some beside it. 0 touches, and at most 1 in 100 obstacles not passed (stopped, or any part of the body left the road).
 - **No room:** 1,000 drives towards an obstacle that leaves less than 18 cm. 0 touches, and the car stops every time.
+- **Narrow gaps:** 1,000 laps with gaps of 20 to 24 cm. 0 touches. The part that it passes is reported.
 - On a road without obstacles, the car drives as well as before.
 - Owner check: the drives on the web page look right.
 
