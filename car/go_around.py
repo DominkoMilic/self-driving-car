@@ -22,6 +22,7 @@ AGE_STEPS = 12  # a place where nothing was seen for so long is forgotten
 LOOKS_THROUGH = 2  # a place is empty when this many looks went through it
 SPACE_SHARE = 0.2
 PATH_STEPS = 6
+LOOKS_AGAIN = 2  # times that a waiting car drives back to see if there is room after all
 NEAR_POINTS = 4  # of the road, which the camera sees best
 OTHER_SIDE = 100.0  # cost that is higher than all others
 BACK_TO_MIDDLE = 1.5  # radians of slant for each metre beside the middle
@@ -179,7 +180,7 @@ class GoAround:
         self.active = True
         first = self.first_m = float(along[ahead].min())
         in_the_way = aside[ahead & (along < max(first, 0) + c.together_m)]
-        self.left_m, space = self._best_place(in_the_way, first < c.decided_m)
+        self.left_m, space = self._best_place(in_the_way, first < c.decided_m, road.bend_per_m)
         if self._space_m is None or self._to_back_up_m > 0.0:
             self._space_m = space
         self._space_m += SPACE_SHARE * (space - self._space_m)
@@ -189,8 +190,8 @@ class GoAround:
         speed = min(normal.speed, c.narrow_mps + part * (c.slow_mps - c.narrow_mps))
         if self.blocked and first < c.wait_m:
             speed = 0.0
-        waits = self.blocked and first < c.wait_m and self._tries == 1
-        self._wants_to_drive = speed > 0.0 or waits  # waiting, it drives back once to look again
+        waits = self.blocked and first < c.wait_m and self._tries <= LOOKS_AGAIN
+        self._wants_to_drive = speed > 0.0 or waits  # waiting, it drives back to look again
         stuck = self._stood_steps >= c.stuck_s * self._car.control_rate_hz
         if stuck and self._to_back_up_m > 0.0:
             self._to_back_up_m = 0.0  # no room behind the car either
@@ -222,15 +223,23 @@ class GoAround:
         angle = along_the_bend - BACK_TURNS * turn
         return min(max(angle / self._car.max_steer_rad, -1.0), 1.0)
 
-    def _best_place(self, aside: np.ndarray, decided: bool) -> tuple[float, float]:
+    def _best_place(
+        self, aside: np.ndarray, decided: bool, bend_per_m: float
+    ) -> tuple[float, float]:
         """Where across the road to drive, and the free space there.
 
         `aside`: what is in the way. `decided`: too late to take the other side of it.
         """
         c, places = self._c, self._choices
         # An obstacle between two seen places is no gap, so only the space to the next one counts
-        space = np.abs(places[:, None] - aside).min(axis=1) - self._ring.half_width_m
-        edge = self._widest_m - np.abs(places)
+        # In a bend, the nose is farther outside than the rear axle, by up to 4 cm
+        nose_m = self._ring.center_forward_m + self._ring.half_length_m
+        nose = places - nose_m**2 * bend_per_m / 2
+        space = np.minimum(
+            np.abs(places[:, None] - aside).min(axis=1), np.abs(nose[:, None] - aside).min(axis=1)
+        )
+        space -= self._ring.half_width_m
+        edge = self._widest_m - np.maximum(np.abs(places), np.abs(nose))
         # Squares, so that in a narrow gap both sides get the same
         cost = (np.maximum(c.clear_m - space, 0.0) / c.clear_m) ** 2
         cost += (np.maximum(c.edge_m - edge, 0.0) / c.edge_m) ** 2

@@ -91,6 +91,17 @@ def test_it_passes_on_the_side_with_more_room(left: float) -> None:
     assert abs(around.left_m - left) > 0.05 + RING.half_width_m
 
 
+def test_it_knows_that_its_nose_is_outside_in_a_bend() -> None:
+    def free_space(bend_per_m: float) -> float:
+        around = GoAround(AROUND, RING, CAR, TRACK.road_width_m)
+        place, free = around._best_place(np.array([0.05]), False, bend_per_m)
+        assert place < 0  # the obstacle is left of the middle
+        return free
+
+    # In a bend to the right, the nose is nearer to the obstacle than the rear axle
+    assert free_space(-1 / 0.7) < free_space(0.0) - 0.01
+
+
 def test_without_room_it_waits_and_drives_on_when_the_way_is_free() -> None:
     around, command = decide(Obstacle(0.5, 0.0, radius_m=0.15))
     assert around.blocked and command.speed == 0.0

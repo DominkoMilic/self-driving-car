@@ -7,7 +7,7 @@ together_m: 0.50           # things this close behind the nearest one are passed
 clear_m: 0.06              # free space wanted between the body and the obstacle
 edge_m: 0.06               # free space wanted between the body and the edge of the road
 nearest_edge_m: 0.01       # it never plans to come nearer to the edge than this
-least_clear_m: 0.010       # with less than this on both sides, the car does not try
+least_clear_m: 0.005       # with less than this on both sides, the car does not try
 # The car takes the place across the road with the lowest cost. Having none of the space wanted on
 # one side costs 1, half of it a quarter. One metre away from the middle, or from the last choice:
 middle_cost: 2.0
