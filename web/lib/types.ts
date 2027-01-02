@@ -19,12 +19,15 @@ export type Drive = {
   aid?: number;
 };
 
+/** An obstacle: x, y, radius and height. */
+export type Cylinder = [number, number, number, number];
+
 /** A drive with obstacles, and what the distance sensors measured. */
 export type ObstacleDrive = Drive & {
   /** Free space around the car at the end. */
   gap: number;
-  /** x and y of every obstacle. The first one stands on the road, the others beside it. */
-  obstacles: [number, number][];
+  /** In most setups the first one stands on the road and the others beside it. */
+  obstacles: Cylinder[];
   /** First reading of this drive. Every step has one reading per zone. */
   scan: number;
   aid: number;
@@ -32,7 +35,7 @@ export type ObstacleDrive = Drive & {
 
 /** Sensors used in the obstacle drives. A zone is forward, left and direction, seen from the car. */
 export type Setup = {
-  id: "ring" | "front" | "none" | "slow" | "back";
+  id: "ring" | "front" | "none" | "slow" | "back" | "around";
   zones: [number, number, number][];
   /** Angle that each zone covers. */
   slice: number;
@@ -46,7 +49,6 @@ export type ObstacleMeta = {
   steeringSteps: number;
   readingStep: number;
   maxRange: number;
-  obstacle: { radius: number; height: number };
   /** Size of the packed paths. The sensor readings follow them. */
   pathBytes: number;
   /** Size of the sensor readings. The free spaces of the parking aid follow them. */

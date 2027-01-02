@@ -205,7 +205,8 @@ export function Player({ replay }: { replay: Replay }) {
               free space between the body of the car and the nearest thing it sees. Level 1 starts at{" "}
               {replay.obstacles!.meta.aid.limits.map((l) => Math.round(l * 100)).join(", then ")} cm for
               level 5. The newest level blinks, and blinks faster when closer. They only inform: the
-              safety layer decides about stopping. Sensor rays show the raw measurements: blue means
+              safety layer decides about stopping. Only the setup Going around steers past obstacles on the
+              road. In the other setups the car must stop. Sensor rays show the raw measurements: blue means
               nothing within 2 m, and yellow to red means something is near.
             </Note>
           ) : (
@@ -318,13 +319,16 @@ function Details({ replay, selection, dispatch }: PanelProps) {
       );
     }
     const drive = entries[gen].drives[track] as ObstacleDrive;
+    const setup = replay.obstacles!.meta.setups[gen].id;
     return (
       <>
         <Facts
           facts={[
             ["Driven", `${drive.distance.toFixed(1)} m`],
             ["Free space at the end", `${(drive.gap * 100).toFixed(0)} cm`],
-            ["Correct stops", `${entries[gen].drives.filter((d) => d.end === "stopped").length} of ${entries[gen].drives.length}`],
+            setup === "around"
+              ? ["Finished laps", `${entries[gen].drives.filter((d) => d.end === "finished").length} of ${entries[gen].drives.length}`]
+              : ["Correct stops", `${entries[gen].drives.filter((d) => d.end === "stopped").length} of ${entries[gen].drives.length}`],
           ]}
         />
         <p className="font-medium">On this track: {endText(drive)}</p>

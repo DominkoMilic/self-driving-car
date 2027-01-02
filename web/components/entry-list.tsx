@@ -1,6 +1,6 @@
 import { memo, type Dispatch } from "react";
 import {
-  BEST_COLOUR, CAR_COLOUR, bestIndex, carNumber, carsOf, colourOf, entriesOf, entryName, evolves, numberOf, someGenerations,
+  BEST_COLOUR, CAR_COLOUR, bestIndex, carNumber, carsOf, colourOf, comparable, entriesOf, entryName, evolves, numberOf, someGenerations,
   type Action, type Selection,
 } from "@/lib/player.ts";
 import type { Replay } from "@/lib/replay.ts";
@@ -43,7 +43,7 @@ function Generations({ replay, selection, dispatch }: Props) {
   const { source, shown } = selection;
   const entries = entriesOf(replay, selection);
   const evolution = evolves(source);
-  const all = [...entries.keys()];
+  const all = comparable(replay, selection);
   const obstacles = source === "obstacles";
   const some = someGenerations(replay, selection);
   const presets: [string, number[]][] = [

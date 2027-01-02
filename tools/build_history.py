@@ -171,6 +171,61 @@ def copying(run_dir: Path, info: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def road_finding(run_dir: Path, info: dict[str, Any]) -> dict[str, Any]:
+    """The network that says where the road is (ml/train_road.py)."""
+    rows = read_rows(run_dir / "metrics.csv")[1:]  # round 0 is before the training, and far off
+    best = min(range(len(rows)), key=lambda i: rows[i]["val_loss"])
+    near = line("Up to 1 m ahead", rows, lambda r: 100 * r["within_1m_m"], 2)
+    far = line("From 1 to 2 m ahead", rows, lambda r: 100 * r["beyond_1m_m"], 2)
+    return {
+        "kind": "training",
+        "way": None,
+        "unit": "Round",
+        "numbers": [i + 1 for i in some(len(rows))],
+        "charts": [
+            {"id": "road", "title": "Average error of the road", "unit": "cm", "lines": [near, far]}
+        ],
+        "settings": [
+            ["Rounds of training", len(rows)],
+            ["Best round", best + 1],
+            ["Images to learn from", info["frames"]["train"]],
+            ["Images to check", info["frames"]["val"]],
+            ["Error up to 1 m ahead", f"{100 * rows[best]['within_1m_m']:.1f} cm"],
+            ["Error of the road beside the car", f"{100 * rows[best]['beside_m']:.1f} cm"],
+            ["Weights of the network", info["weights"]],
+        ],
+        "hours": round(sum(r["seconds"] for r in rows) / 3600, 1),
+        "measure": "finding the road",
+    }
+
+
+def around_tests(run_dir: Path) -> list[dict[str, Any]]:
+    """Drives with obstacles on the road, written by tools/around_test.py and copied here."""
+    tests = []
+    for path in sorted(run_dir.glob("around-*.json")):
+        data = read_json(path)
+        if data["mode"] == "free":
+            continue
+        room = data["mode"] == "room"
+        good = data["obstacles_passed"] if room else data["ends"].get("stopped", 0)
+        total = data["obstacles_on_road"]
+        what = "obstacles with room beside them" if room else "obstacles without room"
+        tests.append(
+            {
+                "id": f"around {data['mode']} {data['first_track']} {data['drives']}",
+                "title": f"{total:,} {what}, on {data['drives']:,} new tracks",
+                "good": good,
+                "total": total,
+                "word": "passed" if room else "stopped before",
+                "facts": [
+                    ["Touched an obstacle", data["touched"]],
+                    ["Nearest to an obstacle", f"{100 * data['smallest_gap_m']:.1f} cm"],
+                ],
+            }
+        )
+    return tests
+
+
 def mixed_tests(run_dir: Path) -> list[dict[str, Any]]:
     """Each test was driven by this network and by the finished car, in the same lots."""
     tests = []
@@ -274,14 +329,18 @@ def lot_tests(run_dir: Path) -> list[dict[str, Any]]:
 def numbers_of(words: dict[str, Any], runs: Path) -> dict[str, Any]:
     run_dir = runs / words["run"]
     info = read_json(run_dir / "config.json")
-    read = evolution if "evolve" in info else copying if "rounds" in info else training
+    kinds = {"evolve": evolution, "rounds": copying, "road": road_finding}
+    read = next((kind for key, kind in kinds.items() if key in info), training)
     data = read(run_dir, info)
     tests = [track_test(runs / name / "results.json") for name in words.get("tests", [])]
     return {
         **data,
         "date": date_of(run_dir),
         "commit": info["git_commit"].removesuffix("-dirty")[:7],
-        "tests": tests + (lot_tests(run_dir) if "way" in info else []) + mixed_tests(run_dir),
+        "tests": tests
+        + (lot_tests(run_dir) if "way" in info else [])
+        + mixed_tests(run_dir)
+        + around_tests(run_dir),
     }
 
 

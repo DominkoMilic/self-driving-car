@@ -2,16 +2,16 @@ import * as THREE from "three";
 import { OBSTACLE_COLOUR, rayColour, type Ray } from "./obstacles.ts";
 import { aidBands, isLit, LEVEL_COLOURS, type Warning } from "./parking-aid.ts";
 import type { Point } from "./track.ts";
-import type { Aid } from "./types.ts";
+import type { Aid, Cylinder } from "./types.ts";
 
 /** Height of the sensors above the floor. */
 const RAY_HEIGHT_M = 0.035;
 const LEVEL_HEIGHT_M = 0.01;
 
 /** The cylinders of sim/obstacles.py. */
-export function buildObstacles(places: Point[], radius: number, height: number): THREE.Group {
+export function buildObstacles(obstacles: Cylinder[]): THREE.Group {
   const group = new THREE.Group();
-  for (const [x, y] of places) {
+  for (const [x, y, radius, height] of obstacles) {
     const can = new THREE.Mesh(
       new THREE.CylinderGeometry(radius, radius, height, 40).rotateX(Math.PI / 2),
       new THREE.MeshStandardMaterial({ color: OBSTACLE_COLOUR, roughness: 0.55 }),

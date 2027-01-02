@@ -2,7 +2,7 @@
 import type { Scene } from "./player.ts";
 import type { Replay } from "./replay.ts";
 import type { Point } from "./track.ts";
-import type { Drive, ObstacleDrive } from "./types.ts";
+import type { Cylinder, Drive, ObstacleDrive } from "./types.ts";
 
 /** What can be switched off for a cleaner picture. */
 export type Layers = { obstacles: boolean; rays: boolean; levels: boolean };
@@ -17,7 +17,7 @@ export type Ray = {
   near: number;
 };
 
-export function obstaclesOf(replay: Replay, scene: Scene): Point[] {
+export function obstaclesOf(replay: Replay, scene: Scene): Cylinder[] {
   for (const { drive } of scene.items) {
     if (replay.setupOf(drive)) return (drive as ObstacleDrive).obstacles;
   }

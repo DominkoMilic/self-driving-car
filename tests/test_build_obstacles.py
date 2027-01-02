@@ -4,6 +4,7 @@ import pytest
 
 from car.config import CONFIG_DIR, TrackConfig, load_config
 from sim.track import generate_track
+from tools.around_test import put_obstacles
 from tools.build_obstacles import BESIDE, SETUPS, place_obstacles
 from tools.build_replay import OUTPUT, SHOWCASE
 
@@ -27,6 +28,11 @@ def test_the_page_shows_obstacles_where_they_stood() -> None:
     for setup in saved["setups"]:
         for drive, (seed, direction) in zip(setup["drives"], SHOWCASE, strict=True):
             assert (drive["track"], drive["direction"]) == (seed, direction)
-            placed = place_obstacles(generate_track(seed, TRACK), seed, direction)
-            for (x, y), o in zip(drive["obstacles"], placed, strict=True):
-                assert (x, y) == pytest.approx((o.x_m, o.y_m), abs=0.001)
+            track = generate_track(seed, TRACK)
+            if setup["id"] == "around":
+                placed = put_obstacles(track, seed, direction, "room")
+            else:
+                placed = place_obstacles(track, seed, direction)
+            for shown, o in zip(drive["obstacles"], placed, strict=True):
+                place = (o.x_m, o.y_m, o.radius_m, o.height_m)
+                assert shown == pytest.approx(place, abs=0.001)

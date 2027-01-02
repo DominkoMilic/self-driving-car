@@ -1,7 +1,7 @@
 import type { Replay } from "./replay.ts";
 import { fillPieces, type Point } from "./track.ts";
 import { OBSTACLE_COLOUR } from "./obstacles.ts";
-import type { Drive, ObstacleDrive } from "./types.ts";
+import type { Cylinder, Drive, ObstacleDrive } from "./types.ts";
 
 const FRAME = "#ffcf1f";
 const NEAR_M = 0.02;
@@ -60,13 +60,12 @@ export function drawCamera(
   fillPieces(g, visible);
 
   if (showObstacles && replay.setupOf(drive)) {
-    const { radius, height: tall } = replay.obstacles!.meta.obstacle;
-    const ahead = ([x, y]: Point) => (x - pose.x) * cos + (y - pose.y) * sin - c.forward;
+    const ahead = ([x, y]: Cylinder) => (x - pose.x) * cos + (y - pose.y) * sin - c.forward;
     const standing = (drive as ObstacleDrive).obstacles
-      .filter((o) => ahead(o) > radius)
+      .filter((o) => ahead(o) > o[2])
       .sort((a, b) => ahead(b) - ahead(a));
     g.fillStyle = OBSTACLE_COLOUR;
-    for (const [x, y] of standing) {
+    for (const [x, y, radius, tall] of standing) {
       // A cylinder as upright pieces around its axis. Together they cover its whole shape.
       const rim = [...Array(25).keys()].map((i): Point => {
         const angle = (i / 24) * 2 * Math.PI;

@@ -108,11 +108,10 @@ function drawLevels(
 function drawObstacles(
   g: CanvasRenderingContext2D, replay: Replay, view: Square, scene: Scene,
 ): void {
-  const radius = ((replay.obstacles?.meta.obstacle.radius ?? 0) / view.size) * g.canvas.width;
   g.fillStyle = OBSTACLE_COLOUR;
-  for (const [x, y] of obstaclesOf(replay, scene)) {
+  for (const [x, y, radius] of obstaclesOf(replay, scene)) {
     g.beginPath();
-    g.arc(...toCanvas(view, g.canvas.width, x, y), radius, 0, 2 * Math.PI);
+    g.arc(...toCanvas(view, g.canvas.width, x, y), (radius / view.size) * g.canvas.width, 0, 2 * Math.PI);
     g.fill();
   }
 }

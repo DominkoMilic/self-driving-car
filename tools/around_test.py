@@ -3,6 +3,8 @@
 Usage: uv run python -m tools.around_test --tracks 30000 200              # laps with obstacles
        uv run python -m tools.around_test --tracks 30000 200 --no-room    # the car must stop
        uv run python -m tools.around_test --tracks 30000 200 --free       # nothing on the road
+       uv run python -m tools.around_test --tracks 30000 200 --only-driver
+           # also nothing on the road, and only the driving network drives, for comparison
        add --true-road to give the car the true road instead of the road finder
        --final-test REASON is needed from track 40,000 on
 
@@ -203,13 +205,15 @@ def run(
     world = make_world(seed, direction, True, network_rows_only=True)
     world.reset(direction=direction)
     world.obstacles.extend(put_obstacles(world.track, seed, direction, mode))
-    count = {"room": 3, "no room": 1, "free": 0}[mode]
+    count = {"room": 3, "no room": 1}.get(mode, 0)
     on_road = world.obstacles[:count]
     where = [
         direction * world.track.locate(o.x_m, o.y_m).progress_m % world.track.length_m
         for o in on_road
     ]
     car = make_driver(world, direction, road, driver)
+    if mode == "only driver":
+        car.around.command = lambda points, readings, normal: normal
     ring = NoisyRing(
         world, load_config(DistanceRingConfig, CONFIG_DIR / "distance_ring.yaml"), seed
     )
@@ -286,6 +290,7 @@ def main() -> None:
     what = parser.add_mutually_exclusive_group()
     what.add_argument("--no-room", action="store_const", dest="mode", const="no room")
     what.add_argument("--free", action="store_const", dest="mode", const="free")
+    what.add_argument("--only-driver", action="store_const", dest="mode", const="only driver")
     parser.add_argument("--road", type=Path, default=ROAD, help="the exported road finder")
     parser.add_argument("--true-road", action="store_true")
     parser.add_argument("--show", type=int, default=12, help="print this many drives that failed")
@@ -303,7 +308,7 @@ def main() -> None:
     began = time.monotonic()
     with ProcessPoolExecutor(os.cpu_count(), mp_context=get_context("spawn")) as pool:
         runs = list(pool.map(job, range(first, first + count), chunksize=4))
-    good = {"room": "finished", "free": "finished", "no room": "stopped"}[args.mode]
+    good = "stopped" if args.mode == "no room" else "finished"
     failed = [r for r in runs if r.end != good or r.out_near]
     for r in failed[: args.show]:
         print(r)

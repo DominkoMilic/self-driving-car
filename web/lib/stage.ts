@@ -147,8 +147,7 @@ export class Stage {
     this.smoke = new Smoke(scene.items.length);
     this.content.add(this.solid, this.faint, this.smoke);
 
-    const size = this.replay.obstacles?.meta.obstacle ?? { radius: 0, height: 0 };
-    this.obstacles = buildObstacles(obstaclesOf(this.replay, scene), size.radius, size.height);
+    this.obstacles = buildObstacles(obstaclesOf(this.replay, scene));
     const zones = scene.items.map(({ drive }) => this.replay.setupOf(drive)?.zones.length ?? 0);
     this.rays = new RayFan(zones.reduce((sum, n) => sum + n, 0));
     const aid = scene.levels && this.replay.aidOf(scene.items[0]?.drive);

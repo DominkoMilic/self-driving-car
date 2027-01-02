@@ -5,8 +5,9 @@ Usage: uv run python -m tools.build_obstacles runs/m8-small/best.onnx
 On every showcase track, obstacles stand beside the road, where the car must drive past, and one
 stands on the road, where it must stop. The same network drives with the ring of sensors, with
 one front sensor, and without the safety layer. A slow approach to the obstacle on the road shows
-all levels of the parking aid. In the last setup the automatic driver drives backwards, with the
-ring. Everything is placed by fixed random seeds, and whatever happens is
+all levels of the parking aid. In another setup the automatic driver drives backwards, with the
+ring. In the last one the car goes around three obstacles on the road, which stand in other places
+than those of the other setups. Everything is placed by fixed random seeds, and whatever happens is
 recorded. The parking aid is recorded in every setup, but never used for driving.
 """
 
@@ -42,10 +43,12 @@ from sim.expert import ReverseDriver
 from sim.obstacles import Obstacle, RaySensor, RingSensor, gap_m
 from sim.track import Track
 from sim.world import World
+from tools.around_test import DRIVER, ROAD, Movement, make_driver, put_obstacles
 from tools.build_replay import HEADING_STEP_RAD, OUTPUT, SHOWCASE, STEERING_STEPS, Steps
 from tools.obstacle_test import STANDING_MPS, obstacle_beside
 
-SETUPS = ("ring", "front", "none", "slow", "back")
+SETUPS = ("ring", "front", "none", "slow", "back", "around")
+RING_SETUPS = ("ring", "slow", "back", "around")
 SLOW_START_M = 1.2  # the slow approach starts this far before the obstacle on the road
 SLOW_MPS = 0.1
 SLOW_STOP_M = 0.04  # and ends at this free space
@@ -91,7 +94,11 @@ def record(job: tuple[str, int, int], weights: str) -> dict[str, Any]:
     torch.set_num_threads(1)
     setup, seed, direction = job
     world = make_world(seed, direction, False, network_rows_only=True)
-    world.obstacles.extend(place_obstacles(world.track, seed, direction))
+    around = setup == "around"
+    if around:
+        world.obstacles.extend(put_obstacles(world.track, seed, direction, "room"))
+    else:
+        world.obstacles.extend(place_obstacles(world.track, seed, direction))
     if setup == "slow":
         on_road = world.track.locate(world.obstacles[0].x_m, world.obstacles[0].y_m).progress_m
         world.reset(progress_m=on_road - direction * SLOW_START_M, direction=direction)
@@ -108,6 +115,10 @@ def record(job: tuple[str, int, int], weights: str) -> dict[str, Any]:
     ring_config = load_config(DistanceRingConfig, CONFIG_DIR / "distance_ring.yaml")
     ring = RingSensor(ring_config, world.obstacles, lambda: world.state)
 
+    if around:
+        driver, movement = make_driver(world, direction, ROAD, DRIVER), Movement(world, seed)
+        safety = driver.safety
+
     spaces: list[list[float]] = []
     slow = SlowActuator(world, lambda: min(spaces[-1]))
 
@@ -118,7 +129,7 @@ def record(job: tuple[str, int, int], weights: str) -> dict[str, Any]:
         s = world.state
         seen = ring.read()
         spaces.append([0.0 if m is None else m for m in free_space_m(seen, ring_config)])
-        if setup in ("ring", "slow", "back"):
+        if setup in RING_SETUPS:
             readings.append(seen)
         elif isinstance(sensor, RaySensor):
             readings.append([sensor.read()])
@@ -126,6 +137,8 @@ def record(job: tuple[str, int, int], weights: str) -> dict[str, Any]:
             _, command = control_step(world, world, policy)
         elif setup == "slow":
             _, command = control_step(world, slow, policy)
+        elif around:
+            command = driver.step(world, ring, world, movement, lambda: world.time_s)
         else:
             command = safe_control_step(world, sensor, world, policy, safety, lambda: world.time_s)
         steering = steering if command is None else command.steering  # held while stopping
@@ -156,7 +169,9 @@ def record(job: tuple[str, int, int], weights: str) -> dict[str, Any]:
         "track_length_m": world.track.length_m,
         "gap_m": max(min(gap_m(o, world.state) for o in world.obstacles), 0.0),
         "reason": safety.stop_reason,
-        "obstacles": [[round(o.x_m, 3), round(o.y_m, 3)] for o in world.obstacles],
+        "obstacles": [
+            [round(v, 3) for v in (o.x_m, o.y_m, o.radius_m, o.height_m)] for o in world.obstacles
+        ],
         "log": log,
         "readings": readings,
         "spaces": spaces,
@@ -165,7 +180,7 @@ def record(job: tuple[str, int, int], weights: str) -> dict[str, Any]:
 
 def zones_of(setup: str) -> dict[str, Any]:
     """Where the sensors look from: forward, left and direction, and the width of each slice."""
-    if setup in ("ring", "slow", "back"):
+    if setup in RING_SETUPS:
         config = load_config(DistanceRingConfig, CONFIG_DIR / "distance_ring.yaml")
         zones = [[z.forward_m, z.left_m, z.angle_rad] for z in ring_zones(config)]
         return {"zones": np.round(zones, 4).tolist(), "slice": round(slice_rad(config), 4)}
@@ -216,7 +231,6 @@ def build(weights: str, output: Path) -> None:
         "steeringSteps": STEERING_STEPS,
         "readingStep": READING_M,
         "maxRange": config.max_range_m,
-        "obstacle": {"radius": Obstacle.radius_m, "height": Obstacle.height_m},
         "pathBytes": len(steps.tobytes()),
         "scanBytes": used,
         "aid": {

@@ -15,6 +15,7 @@ def test_every_run_in_the_log_is_in_the_history() -> None:
     known = {run["run"] for run in WORDS_DATA["runs"].values()}
     known |= {run["run"] for run in WORDS_DATA["false_starts"]}
     named = set(re.findall(r"park-[a-z]+(?:-errors)?-\d{8}-\d{6}", LOG))
+    named |= set(re.findall(r"road-\d{8}-\d{6}", LOG))
     named |= set(re.findall(r"one-network-\d{8}-\d{6}", LOG))
     named |= set(re.findall(r"(?:`|runs/)(m8-[a-z0-9-]+)", LOG))
     assert named and named <= known

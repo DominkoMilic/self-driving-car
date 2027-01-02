@@ -107,6 +107,7 @@ const SETUP_NAMES: Record<Setup["id"], string> = {
   none: "No safety layer",
   slow: "Slow approach",
   back: "Driving backwards",
+  around: "Going around",
 };
 
 /** The number of a generation. Of the parking cars, not every generation is shown. */
@@ -138,6 +139,12 @@ export function colourOf(gen: number, count: number): string {
   const mixed = RAMP[i].map((c, k) => Math.round(c + (RAMP[i + 1][k] - c) * (at - i)));
   return `rgb(${mixed.join(",")})`;
 }
+
+/** The entries that can be shown together. Setups need the same obstacles for that. */
+export const comparable = (replay: Replay, shown: Shown): number[] =>
+  [...entriesOf(replay, shown).keys()].filter(
+    (i) => shown.source !== "obstacles" || replay.obstacles!.meta.setups[i].id !== "around",
+  );
 
 /** Every 10th generation or every 5th training round, and the last one, or three sensor setups. */
 export function someGenerations(replay: Replay, shown: Shown): number[] {
