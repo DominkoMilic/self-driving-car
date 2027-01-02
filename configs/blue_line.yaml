@@ -1,0 +1,19 @@
+# Following the blue line from the road to the parking lot (M9F)
+look_m: 1.5                  # it uses the line up to here, farther away the camera is imprecise
+bluer: 25.0                  # blue minus red or green, compared to the rest of the floor, 0 to 255
+saturation: 0.30             # the same difference, as a part of blue
+least_on_line: 0.8           # part of everything blue that lies on one line, before the car follows it
+width_m: 0.05                # pixels up to this far beside the middle of the line belong to it
+least_points: 40             # blue pixels
+least_length_m: 0.30         # of the line, to measure its direction
+seen_images: 3               # so many images in a row, then the car leaves the road
+filter_share: 0.3            # how much the newest image counts
+bar_from_m: 0.90             # the bar is measured when it is nearer than this
+bar_half_m: 0.22             # half the length of the bar, and a little more
+least_bar_points: 15         # blue pixels on each side of the line
+bar_share: 0.5
+lookahead_m: 0.35
+speed_mps: 0.40
+slow_mps: 0.10               # the speed right before the bar
+slower_per_m: 0.8            # faster by this much for every metre before it
+stop_before_m: 0.33          # from the rear axle to the bar

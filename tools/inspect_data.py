@@ -18,9 +18,9 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 
+from car.camera_geometry import focal_length_px
 from car.config import CONFIG_DIR, CameraConfig, CarConfig, load_config
 from ml.dataset import SEED_RANGES, LogRow, Run, load_run
-from sim.camera import focal_length_px
 from sim.expert import lookahead_m
 
 COLUMNS = 5

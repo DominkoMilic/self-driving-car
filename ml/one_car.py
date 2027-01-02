@@ -18,7 +18,7 @@ import os
 from collections import Counter
 from collections.abc import Callable
 from concurrent.futures import Executor, ProcessPoolExecutor
-from dataclasses import dataclass
+from dataclasses import astuple, dataclass
 from multiprocessing import get_context
 from pathlib import Path
 from typing import Any
@@ -39,7 +39,7 @@ from ml.evaluate import record_test_use
 from ml.evaluate_parking import FINAL_NEW_LOTS_FROM, NEW_LOTS_FROM
 from ml.evolve_parking import config_of
 from ml.park import ParkingRun, Policy, park_all
-from sim.parking import WAYS, Lot, generate_lot, parked_the_other_way, random_errors
+from sim.parking import WAYS, Errors, Lot, generate_lot, parked_the_other_way, random_errors
 
 CAR_FILE = Path(__file__).resolve().parent.parent / "models" / "parking_car.npz"
 TRIES = 3
@@ -58,18 +58,32 @@ class OneCar:
         data = np.load(path)
         return cls(int(data["hidden"]), {way: data[way] for way in WAYS})
 
-    def park(self, lots: list[Lot], seeds: list[int], refuse: bool = True) -> list[ParkingRun]:
-        """One drive in every lot. The lots must already be seen the way that the car chose."""
+    def park(
+        self,
+        lots: list[Lot],
+        seeds: list[int],
+        refuse: bool = True,
+        errors: list[Errors] | None = None,
+    ) -> list[ParkingRun]:
+        """One drive in every lot. The lots must already be seen the way that the car chose.
+
+        `errors`: of every car, each alone in a batch of one. Random without them.
+        """
         runs: dict[int, ParkingRun] = {}
         for way in WAYS:
             own = [i for i, lot in enumerate(lots) if lot.way == way]
             if not own:
                 continue
+            if errors:
+                columns = [astuple(errors[i]) for i in own]
+                wrong = Errors(*(np.concatenate(c) for c in zip(*columns, strict=True)))
+            else:
+                wrong = random_errors([seeds[i] for i in own], _config(ParkingErrorsConfig))
             drives = park_all(
                 np.repeat(self.networks[way][None], len(own), axis=0),
                 [lots[i] for i in own],
                 self.hidden,
-                errors=random_errors([seeds[i] for i in own], _config(ParkingErrorsConfig)),
+                errors=wrong,
                 guard=_config(ParkingGuardConfig),
                 finder=_config(SpaceFinderConfig),
                 tries=TRIES,

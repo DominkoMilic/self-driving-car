@@ -108,6 +108,7 @@ class GoAround:
         self._c, self._ring, self._car = config, ring, car
         self._half_road = road_width_m / 2
         self._map = ObstacleMap(ring)
+        self.things = np.zeros((0, 2))  # places where something is, seen from the car
         self._points: np.ndarray | None = None
         self._widest_m = self._half_road - ring.half_width_m  # the body is at the edge
         most = self._widest_m - config.nearest_edge_m
@@ -156,7 +157,7 @@ class GoAround:
             points = share * points + (1 - share) * old
         self._points = points
         road = RoadMap(points)
-        places = self._map.look(readings)
+        places = self.things = self._map.look(readings)
         along, aside = road.locate(places) if len(places) else (np.zeros(0), np.zeros(0))
         on_road = np.abs(aside) < self._half_road + c.beside_road_m
         ahead = on_road & (along > -c.behind_m) & (along < c.look_m)

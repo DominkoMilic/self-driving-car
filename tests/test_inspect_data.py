@@ -3,9 +3,9 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+from car.camera_geometry import floor_points
 from car.config import CONFIG_DIR, CameraConfig, CarConfig, load_config
 from ml.dataset import load_run
-from sim.camera import floor_points
 from tools.generate import generate
 from tools.inspect_data import contact_sheet, project_to_image, steering_path, summary
 

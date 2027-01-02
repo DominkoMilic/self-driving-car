@@ -14,6 +14,7 @@ from collections.abc import Callable, Sequence
 
 import numpy as np
 
+from car.blue_line import BlueLine
 from car.config import (
     CarConfig,
     DistanceRingConfig,
@@ -85,8 +86,11 @@ class RoadDriver:
         guard: ParkingGuardConfig,
         safety: SafetyConfig,
         road_width_m: float,
+        line: BlueLine | None = None,
     ) -> None:
+        """With a `line`, the car leaves the road when it sees the line to the parking lot."""
         self._policy, self._road_finder = policy, road_finder
+        self.line = line
         self.around = GoAround(around, ring, car, road_width_m)
         self.guard = ParkingGuard(1, guard, ring, car)
         self.safety = SafetyLayer(safety, 1 / car.control_rate_hz)
@@ -126,6 +130,8 @@ class RoadDriver:
         driven = motion()
         self.guard.moved(*(np.array([value]) for value in driven))
         self.around.moved(*driven)
+        if self.line:
+            self.line.moved(*driven)
         self._offset.moved(driven[0], driven[2])
         normal = self._policy(frame)
         if not valid:
@@ -136,14 +142,18 @@ class RoadDriver:
         free = self._path.read(normal.steering, normal.speed < 0.0)
         allowed = free > self.safety.stopping_distance_m(normal.speed) + HAND_OVER_M
         wanted = self.around.command(self._road_finder(frame), smooth[0], normal, allowed)
+        slowly = self.around.active
+        on_line = self.line.command(frame.image, self.around.things) if self.line else None
+        if on_line:
+            wanted, slowly = on_line, True
         # The guard thinks in real wheel angles. The driving network does not know of the offset.
         offset = self._offset.rad / self._max_steer_rad
-        real = wanted.steering if self.around.active else wanted.steering + offset
+        real = wanted.steering if slowly else wanted.steering + offset
         steering, speed = self.guard.limit(smooth, np.array([real]), np.array([wanted.speed]))
         told = min(max(float(steering[0]) - offset, -1.0), 1.0)
         self._offset.told(told)
         wanted = Command(told, float(speed[0]))
         free = self._ring.max_range_m
-        if not self.around.active:
+        if not slowly:
             free = self._path.read(wanted.steering, self.safety.looks_backwards(wanted, clock()))
         return self.safety.check(wanted, frame.t, free, clock())

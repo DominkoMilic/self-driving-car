@@ -174,6 +174,28 @@ class EvolveConfig:
 
 
 @dataclass(frozen=True)
+class BlueLineConfig:
+    look_m: float
+    bluer: float
+    saturation: float
+    least_on_line: float
+    width_m: float
+    least_points: int
+    least_length_m: float
+    seen_images: int
+    filter_share: float
+    bar_from_m: float
+    bar_half_m: float
+    least_bar_points: int
+    bar_share: float
+    lookahead_m: float
+    speed_mps: float
+    slow_mps: float
+    slower_per_m: float
+    stop_before_m: float
+
+
+@dataclass(frozen=True)
 class ParkingGuardConfig:
     margin_m: float
     command_delay_s: float

@@ -4,9 +4,10 @@ import cv2
 import numpy as np
 import pytest
 
+from car.camera_geometry import floor_points
 from car.config import CONFIG_DIR, CameraConfig, TrackConfig, load_config
 from car.preprocess import preprocess
-from sim.camera import FloorCamera, floor_points
+from sim.camera import FloorCamera
 from sim.texture import draw_track, world_to_texture
 from sim.track import generate_track
 

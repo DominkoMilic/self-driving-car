@@ -2,6 +2,7 @@
 
 import math
 from collections import deque
+from collections.abc import Callable
 
 import numpy as np
 
@@ -28,10 +29,14 @@ class World:
         *,
         network_rows_only: bool = False,
         effects: Effects | None = None,
+        paint: Callable[[np.ndarray], None] | None = None,
     ) -> None:
+        """`paint` can draw more on the floor, seen from above."""
         self.track = track
         self.conditions = Conditions(car, camera, track_config, effects or Effects())
         self.texture = draw_track(track, track_config)
+        if paint:
+            paint(self.texture)
         self.obstacles: list[Obstacle] = []
         self._image_effects = None
         self._steering_offset = 0.0

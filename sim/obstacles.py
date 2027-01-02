@@ -7,9 +7,9 @@ from dataclasses import dataclass
 import cv2
 import numpy as np
 
+from car.camera_geometry import focal_length_px
 from car.config import CameraConfig, DistanceRingConfig, DistanceSensorConfig
 from car.surround import ring_zones, slice_rad
-from sim.camera import focal_length_px
 from sim.physics import CarState
 
 # The body of the car around the rear axle centre. Assumed, to be measured in M11.
@@ -17,6 +17,7 @@ CAR_FRONT_M = 0.22
 CAR_REAR_M = -0.05
 CAR_HALF_WIDTH_M = 0.08
 
+LONGER_THAN_THE_CAR_M = 0.5
 NEAREST_DEPTH_M = 0.02  # closer points are drawn as if they were here
 
 
@@ -90,6 +91,8 @@ class RingSensor:
         places = [
             (*in_car_frame(o, s.x_m, s.y_m, s.heading_rad), o.radius_m) for o in self._obstacles
         ]
+        far = self._max_range_m + LONGER_THAN_THE_CAR_M
+        places = [p for p in places if math.hypot(p[0], p[1]) - p[2] < far]  # only to be faster
         width = self._slice_rad
         readings = []
         for z in self._zones:
