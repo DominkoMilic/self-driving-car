@@ -22,6 +22,7 @@ AGE_STEPS = 12  # a place where nothing was seen for so long is forgotten
 LOOKS_THROUGH = 2  # a place is empty when this many looks went through it
 SPACE_SHARE = 0.2
 PATH_STEPS = 6
+NEAR_POINTS = 4  # of the road, which the camera sees best
 OTHER_SIDE = 100.0  # cost that is higher than all others
 BACK_TO_MIDDLE = 1.5  # radians of slant for each metre beside the middle
 BACK_TURNS = 1.5  # of the wheels, for each radian that the car has to turn
@@ -115,6 +116,7 @@ class GoAround:
         self._path_m = 0.0  # the same for now, on its gentle way there
         self._driven_m = 0.0  # in the last step
         self._cost: np.ndarray | None = None  # of every place, averaged over time
+        self._nose_to_edge_m = config.nose_to_edge_m
         self._space_m: float | None = None  # beside the body there, averaged over time
         self._stood_steps = 0  # although it wanted to drive
         self._to_back_up_m = 0.0  # still to drive backwards
@@ -147,6 +149,9 @@ class GoAround:
             # A near obstacle hides the lines. There the car relies on how it has moved since.
             hidden = self.active and self.first_m < c.hides_m
             share = c.hidden_share if hidden else c.filter_share
+            # A road does not jump. An image that says so is probably wrong and counts little.
+            off = float(np.abs(points - old)[:NEAR_POINTS].max())
+            share *= min(c.jump_m / max(off, 1e-6), 1.0) ** 2
             points = share * points + (1 - share) * old
         self._points = points
         road = RoadMap(points)
@@ -180,6 +185,7 @@ class GoAround:
         self._space_m += SPACE_SHARE * (space - self._space_m)
         self.blocked = self._space_m < c.least_clear_m and first > 0.0
         part = min(max(self._space_m / c.clear_m, 0.0), 1.0)
+        self._nose_to_edge_m = c.nose_to_edge_m + part * c.nose_more_m  # gently if there is room
         speed = min(normal.speed, c.narrow_mps + part * (c.slow_mps - c.narrow_mps))
         if self.blocked and first < c.wait_m:
             speed = 0.0
@@ -266,6 +272,6 @@ class GoAround:
         way = 1.0 if to_m > from_m else -1.0
         # On a slanted path, the nose is farther out than the rear axle
         nose_m = self._ring.center_forward_m + self._ring.half_length_m
-        most = (self._widest_m - self._c.nose_to_edge_m - way * from_m) / nose_m
+        most = (self._widest_m - self._nose_to_edge_m - way * from_m) / nose_m
         slope = max(min(slope, most), LEAST_SLOPE)
         return from_m + way * min(slope * driven_m, abs(to_m - from_m))

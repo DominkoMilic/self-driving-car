@@ -208,6 +208,7 @@ class GoAroundConfig:
     filter_share: float
     hides_m: float
     hidden_share: float
+    jump_m: float
     lost_m: float
     back_out_m: float
     back_m: float
@@ -215,6 +216,7 @@ class GoAroundConfig:
     aside_per_m: float
     most_aside_per_m: float
     nose_to_edge_m: float
+    nose_more_m: float
     in_line_from_m: float
     in_line_until_m: float
     in_line_m: float
