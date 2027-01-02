@@ -179,6 +179,7 @@ class ParkingGuardConfig:
     command_delay_s: float
     speed_scale: float
     filter_share: float
+    standing_share: float
     steer_offset_rad: float
     remember_every_m: float
     remember_times: int
@@ -197,11 +198,23 @@ class GoAroundConfig:
     least_clear_m: float
     middle_cost: float
     change_cost: float
+    cost_share: float
+    decided_m: float
     behind_m: float
     wait_m: float
     lookahead_m: float
     filter_share: float
+    hides_m: float
+    hidden_share: float
+    lost_m: float
     back_m: float
+    back_rad: float
+    aside_per_m: float
+    most_aside_per_m: float
+    nose_to_edge_m: float
+    in_line_from_m: float
+    in_line_until_m: float
+    in_line_m: float
     stuck_s: float
     back_up_m: float
     back_up_mps: float

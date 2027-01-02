@@ -29,6 +29,10 @@ from car.road import RoadFinder
 from car.safety import SafetyLayer
 from car.surround import PathSensor, is_valid
 
+LEARN_FROM_M = 0.005  # driven in one step
+LEARN_OVER_M = 2.0  # the offset is the average over about this distance
+MOST_OFFSET_RAD = math.radians(3.0)
+
 Motion = Callable[[], tuple[float, float, float]]  # forward, left and turned since the last call
 
 
@@ -40,6 +44,32 @@ class _LastReading:
 
     def read(self) -> Sequence[float | None]:
         return self.values
+
+
+class WheelOffset:
+    """Learns how far the front wheels point to the left of where they were told to be.
+
+    It compares how the car should have turned with how it did turn.
+    """
+
+    def __init__(self, car: CarConfig) -> None:
+        self._car = car
+        self._share = 1 - math.exp(-1 / car.control_rate_hz / car.steer_lag_s)
+        self._wheel_rad = 0.0  # where the wheels should be
+        self._driven_m = 0.0
+        self.rad = 0.0
+
+    def told(self, steering: float) -> None:
+        self._wheel_rad += (steering * self._car.max_steer_rad - self._wheel_rad) * self._share
+
+    def moved(self, forward_m: float, turned_rad: float) -> None:
+        far = abs(forward_m)
+        if far < LEARN_FROM_M:
+            return
+        really = math.atan(self._car.wheelbase_m * turned_rad / forward_m)
+        self._driven_m = min(self._driven_m + far, LEARN_OVER_M)
+        self.rad += (really - self._wheel_rad - self.rad) * far / self._driven_m
+        self.rad = min(max(self.rad, -MOST_OFFSET_RAD), MOST_OFFSET_RAD)
 
 
 class RoadDriver:
@@ -60,6 +90,8 @@ class RoadDriver:
         self.safety = SafetyLayer(safety, 1 / car.control_rate_hz)
         self._ring = ring
         self._reading = _LastReading()
+        self._offset = WheelOffset(car)
+        self._max_steer_rad = car.max_steer_rad
         self._path = PathSensor(self._reading, ring, car)
 
     def step(
@@ -92,6 +124,7 @@ class RoadDriver:
         driven = motion()
         self.guard.moved(*(np.array([value]) for value in driven))
         self.around.moved(*driven)
+        self._offset.moved(driven[0], driven[2])
         normal = self._policy(frame)
         if not valid:
             return self.safety.check(Command(normal.steering, 0.0), frame.t, None, clock())
@@ -99,10 +132,13 @@ class RoadDriver:
             return self.safety.check(normal, frame.t, self._ring.max_range_m, clock())
         smooth = self.guard.smooth(np.array(self._reading.values, dtype=float)[None])
         wanted = self.around.command(self._road_finder(frame), smooth[0], normal)
-        steering, speed = self.guard.limit(
-            smooth, np.array([wanted.steering]), np.array([wanted.speed])
-        )
-        wanted = Command(float(steering[0]), float(speed[0]))
+        # The guard thinks in real wheel angles. The driving network does not know of the offset.
+        offset = self._offset.rad / self._max_steer_rad
+        real = wanted.steering if self.around.active else wanted.steering + offset
+        steering, speed = self.guard.limit(smooth, np.array([real]), np.array([wanted.speed]))
+        told = min(max(float(steering[0]) - offset, -1.0), 1.0)
+        self._offset.told(told)
+        wanted = Command(told, float(speed[0]))
         free = self._ring.max_range_m
         if not self.around.active:
             free = self._path.read(wanted.steering, self.safety.looks_backwards(wanted, clock()))

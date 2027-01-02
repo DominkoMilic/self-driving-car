@@ -64,7 +64,8 @@ class ParkingGuard:
         """Distances with less noise. One row per car, one column per zone."""
         if self._smooth is None:
             self._smooth = readings.copy()
-        share = self._config.filter_share
+        stands = (np.abs(self._rolling).max(axis=0) < ROLLS_MPS)[:, None]
+        share = np.where(stands, self._config.standing_share, self._config.filter_share)
         nothing = (readings >= self._ring.max_range_m) | (self._smooth >= self._ring.max_range_m)
         smooth = share * readings + (1 - share) * self._smooth
         self._smooth = np.where(nothing, readings, smooth)

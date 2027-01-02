@@ -1,6 +1,7 @@
 """Test of going around obstacles, with random conditions and noisy sensors.
 
 Usage: uv run python -m tools.around_test --tracks 30000 200              # laps with obstacles
+       uv run python -m tools.around_test --tracks 30000 200 --narrow     # gaps of 20 to 24 cm
        uv run python -m tools.around_test --tracks 30000 200 --no-room    # the car must stop
        uv run python -m tools.around_test --tracks 30000 200 --free       # nothing on the road
        uv run python -m tools.around_test --tracks 30000 200 --only-driver
@@ -9,7 +10,8 @@ Usage: uv run python -m tools.around_test --tracks 30000 200              # laps
        --final-test REASON is needed from track 40,000 on
 
 With room: one lap, three obstacles on the road and three beside it. The widest gap beside each
-one on the road is at least 24 cm. No room: one obstacle, and the widest gap is less than 18 cm.
+one on the road is at least 24 cm. Narrow: the same with 20 to 24 cm. No room: one obstacle, and
+the widest gap is less than 18 cm. The car is 16 cm wide.
 """
 
 import argparse
@@ -58,6 +60,7 @@ from sim.world import World
 DRIVER = Path("models/driver.onnx")
 ROAD = Path("models/road.onnx")
 ROOM_M = 0.24
+NARROW_M = 0.20
 NO_ROOM_M = 0.18
 NOISE_M = 0.01  # as in configs/parking_errors.yaml
 MOTION_ERROR = 0.05  # the car measures its own movement at most this wrong, as a part of it
@@ -108,11 +111,16 @@ def put_obstacles(track: Track, seed: int, direction: int, mode: str) -> list[Ob
         return [place(track, where, rng.uniform(-most, most), **shape)]
     free = track.length_m - 2 * START_FREE_M
     on_road, beside = [], []
-    if mode == "room":
+    if mode in ("room", "narrow"):
         for i in range(3):
-            shape = random_shape(rng, (0.03, 0.08))
-            least = max(ROOM_M - half + shape["radius_m"], 0.0)
-            left = rng.uniform(least, half) * rng.choice((1, -1))
+            if mode == "room":
+                shape = random_shape(rng, (0.03, 0.08))
+                least = max(ROOM_M - half + shape["radius_m"], 0.0)
+                left = rng.uniform(least, half) * rng.choice((1, -1))
+            else:
+                shape = random_shape(rng, (0.05, 0.12))
+                gap = rng.uniform(NARROW_M, ROOM_M)
+                left = (gap - half + shape["radius_m"]) * rng.choice((1, -1))
             where = START_FREE_M + (i + rng.uniform(0.0, 0.5)) / 3 * free
             on_road.append(place(track, direction * where, left, **shape))
     for i in range(3):  # between the others
@@ -190,7 +198,7 @@ def make_driver(world: World, direction: int, road: Path | None, driver: Path) -
         nominal.car,
         load_config(DistanceRingConfig, CONFIG_DIR / "distance_ring.yaml"),
         load_config(GoAroundConfig, CONFIG_DIR / "go_around.yaml"),
-        load_config(ParkingGuardConfig, CONFIG_DIR / "parking_guard.yaml"),
+        load_config(ParkingGuardConfig, CONFIG_DIR / "road_guard.yaml"),
         load_config(SafetyConfig, CONFIG_DIR / "safety.yaml"),
         world.track.road_width_m,
     )
@@ -205,7 +213,7 @@ def run(
     world = make_world(seed, direction, True, network_rows_only=True)
     world.reset(direction=direction)
     world.obstacles.extend(put_obstacles(world.track, seed, direction, mode))
-    count = {"room": 3, "no room": 1}.get(mode, 0)
+    count = {"room": 3, "narrow": 3, "no room": 1}.get(mode, 0)
     on_road = world.obstacles[:count]
     where = [
         direction * world.track.locate(o.x_m, o.y_m).progress_m % world.track.length_m
@@ -289,6 +297,7 @@ def main() -> None:
     parser.add_argument("--tracks", type=int, nargs=2, metavar=("FIRST", "COUNT"), required=True)
     what = parser.add_mutually_exclusive_group()
     what.add_argument("--no-room", action="store_const", dest="mode", const="no room")
+    what.add_argument("--narrow", action="store_const", dest="mode", const="narrow")
     what.add_argument("--free", action="store_const", dest="mode", const="free")
     what.add_argument("--only-driver", action="store_const", dest="mode", const="only driver")
     parser.add_argument("--road", type=Path, default=ROAD, help="the exported road finder")

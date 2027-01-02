@@ -6,6 +6,7 @@ margin_m: 0.015           # free space that must always be left around the body
 command_delay_s: 0.15     # longest delay of a command
 speed_scale: 1.15         # the car may be this much faster than told
 filter_share: 0.4         # part of a new distance reading that counts, the rest is the old value
+standing_share: 0.4       # the same while the car stands
 steer_offset_deg: 2.0      # the wheels may be this far from where they were told to be
 # The sensors have small blind spots at the corners of the body. So things that were close are
 # remembered, and moved by how the car has driven since then. A standing car forgets nothing.

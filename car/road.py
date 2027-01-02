@@ -52,7 +52,10 @@ class RoadMap:
     @property
     def heading_rad(self) -> float:
         """Of the road beside the car, seen from the car. Positive: the road goes to the left."""
-        return float(np.arctan2(self._directions[0, 1], self._directions[0, 0]))
+        # The first two pieces point where the road goes half a piece and one and a half pieces
+        # further on. In a bend, beside the car it still goes another way.
+        first, second = np.arctan2(self._directions[:2, 1], self._directions[:2, 0])
+        return float(1.5 * first - 0.5 * second)
 
     def locate(self, places: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
         """Metres along the road from beside the rear axle, and metres left of its middle.
